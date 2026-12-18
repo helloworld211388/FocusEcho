@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, Modal, TextInput } from '@mantine/core'
 import { ArrowLeft, ArrowUp, ChevronLeft, ChevronRight, Sparkles, Trash2 } from 'lucide-react'
-import { call, chartLabel, clock, duration, navigate, Snapshot, stamp, Usage } from './host'
+import { call, chartLabel, clock, duration, navigate, Snapshot, stamp, Usage, Work } from './host'
 
 export function Charges({ usage, close }: { usage: Usage; close?: () => void }) {
   const [period, set] = useState('本月')
@@ -219,13 +219,17 @@ function Review({ s }: { s: Snapshot }) {
             <Sparkles size={16} />
             FocusEcho 复盘
           </strong>
-          {item.waiting
-            ? '整理中…'
-            : s.canReview && (
-                <button className="link" onClick={() => call('ask', { id })}>
-                  {work.review ? '重新生成' : '生成复盘'}
-                </button>
-              )}
+          {item.waiting ? (
+            <button className="link" onClick={() => call('stop', { id })}>
+              整理中 · 已收到 {s.calls} 次响应　停止
+            </button>
+          ) : (
+            s.canReview && (
+              <button className="link" onClick={() => call('ask', { id })}>
+                {work.review ? '重新生成' : '生成复盘'}
+              </button>
+            )
+          )}
         </div>
         <div className="prose">{work.review || (item.waiting ? '正在整理本次专注…' : '已保存在本机。')}</div>
       </div>
@@ -266,21 +270,7 @@ function Review({ s }: { s: Snapshot }) {
           <Charges usage={s.usage} />
         </details>
       )}
-      <details className="block">
-        <summary>
-          工作片段 · {work.timeline.entries.length} 条　读到新文字 {work.timeline.textReadings} 次
-        </summary>
-        {!work.timeline.entries.length && <p className="hint">没有读到工作窗口，请检查权限和排除列表。</p>}
-        {work.timeline.entries.map((e) => (
-          <div key={e.id} className="entry">
-            <b>
-              +{clock(e.second)}　{e.app}
-            </b>
-            　{e.window}　{e.source}
-            <p>{e.excerpt}</p>
-          </div>
-        ))}
-      </details>
+      <Moments work={work} pageSize={s.pageSize!} />
       {work.chat.map((c) => (
         <div key={c.id} className={'bubble ' + (c.user ? 'mine' : '')}>
           {c.text}
@@ -330,5 +320,66 @@ function Review({ s }: { s: Snapshot }) {
         </div>
       </Modal>
     </div>
+  )
+}
+
+function Moments({ work, pageSize }: { work: Work; pageSize: number }) {
+  const archived = work.timeline.archivedCount || 0
+  const [offset, select] = useState(archived)
+  const [earlier, set] = useState<Work['timeline']['entries']>([])
+  const [loading, load] = useState(false)
+  const entries = offset === archived ? work.timeline.entries : earlier
+  const count = archived + work.timeline.entries.length
+  async function show(next: number) {
+    load(true)
+    try {
+      if (next !== archived) set(await call('moments', { id: work.id, offset: next }))
+      select(next)
+    } finally {
+      load(false)
+    }
+  }
+  return (
+    <details className="block">
+      <summary>
+        工作片段 · {count} 条　读到新文字 {work.timeline.textReadings} 次
+      </summary>
+      {!count && <p className="hint">没有读到工作窗口，请检查权限和排除列表。</p>}
+      {!!archived && (
+        <div className="bar">
+          <button className="link" disabled={loading || !offset} onClick={() => show(offset - pageSize)}>
+            上一页
+          </button>
+          <select
+            aria-label="工作片段页码"
+            value={offset}
+            disabled={loading}
+            onChange={(e) => show(Number(e.target.value))}
+          >
+            {Array.from({ length: archived / pageSize + 1 }, (_, i) => (
+              <option key={i} value={i * pageSize}>
+                第 {i * pageSize + 1} – {Math.min(count, (i + 1) * pageSize)} 条
+              </option>
+            ))}
+          </select>
+          <button
+            className="link"
+            disabled={loading || offset === archived}
+            onClick={() => show(offset + pageSize)}
+          >
+            下一页
+          </button>
+        </div>
+      )}
+      {entries.map((e, i) => (
+        <div key={e.id} className="entry">
+          <b>
+            #{offset + i + 1}　+{clock(e.second)}　{e.app}
+          </b>
+          　{e.window}　{e.source}
+          <p>{e.excerpt}</p>
+        </div>
+      ))}
+    </details>
   )
 }

@@ -828,3 +828,99 @@ fieldset {
   height: 30px;
   flex: none;
 }
+.growth header {
+  margin-bottom: 6px;
+}
+.rangeDates {
+  font-size: 13px;
+  margin-bottom: 19px;
+}
+.growthStats {
+  margin-bottom: 18px;
+}
+.growthStats > div {
+  background: var(--pale);
+  padding: 16px 18px;
+  border-radius: 15px;
+}
+.growthStats strong {
+  display: block;
+  margin-top: 6px;
+  color: #126bda;
+  font-size: 18px;
+}
+.monthRow {
+  display: grid;
+  align-items: center;
+  width: 100%;
+  gap: 10px;
+  grid-template-columns: 76px 1fr 108px 90px;
+  text-align: left;
+  padding: 6px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.monthRow.selected,
+button.monthRow:hover {
+  background: #f4f8ff;
+  color: var(--accent);
+  border-radius: 8px;
+}
+.monthBar {
+  isolation: isolate;
+  position: relative;
+  padding: 4px 10px;
+}
+.monthBar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: #dcedff;
+  border-radius: 6px;
+  z-index: -1;
+}
+.monthRow + small {
+  margin-top: 10px;
+}
+.habit {
+  padding: 12px 0 3px;
+  border-top: 1px solid var(--line);
+}
+.habit summary {
+  overflow-wrap: anywhere;
+}
+.habit strong {
+  float: right;
+  color: var(--accent);
+}
+.habit .hint {
+  margin-top: 6px;
+}
+.growth .composer {
+  position: static;
+  margin: 12px 0;
+  background: transparent;
+  padding: 0;
+}
+.reportSession {
+  width: 100%;
+  text-align: left;
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+  overflow-wrap: anywhere;
+}
+.reportSession:hover {
+  color: var(--accent);
+}
+
+.growth .bubble {
+  margin: 10px 0;
+  background: white;
+}
+.growth .mine {
+  margin-left: auto;
+  background: #dcedff;
+}
+.growth .block {
+  gap: 8px;
+  margin-bottom: 18px;
+}

@@ -91,7 +91,7 @@ final class DesktopUI: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDe
         if let work = model.active {
             result["active"] = ["goal": work.goal, "plan": work.plan, "rules": work.rules,
                                 "seconds": work.timer.seconds, "paused": work.timer.paused,
-                                "entries": work.timeline.entries.count] as Object
+                                "entries": work.timeline.count] as Object
         }
         if model.page == .history {
             let fees = Dictionary(grouping: model.charges, by: \.sessionID)
@@ -101,10 +101,21 @@ final class DesktopUI: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDe
                  "fee": fees[work.id]?.totalUSD.map { dollars($0) } ?? "", "waiting": model.requests[work.id] != nil]
             }
             if let id = model.selected, let work = model.sessions.first(where: { $0.id == id }) {
-                result["work"] = json(work)
+                var visible = work
+                visible.readingNotes = nil
+                result["work"] = json(visible)
+                result["calls"] = model.calls[id] ?? 0
+                result["pageSize"] = Timeline.pageSize
                 result["failure"] = model.failures[id] ?? ""
                 result["usage"] = usage(fees[id] ?? [])
             }
+        }
+        if model.page == .growth, let report = model.growth {
+            result["growth"] = json(report)
+            result["growthChat"] = json(model.growthChat)
+            result["growthWaiting"] = model.growthTask != nil
+            result["growthCalls"] = model.growthCalls
+            result["growthError"] = model.growthError
         }
         if model.page == .awards {
             let a = Awards(model.sessions)
@@ -139,7 +150,23 @@ final class DesktopUI: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDe
             ready = true
             return snapshot()
         case "navigate":
-            if let page = Page(rawValue: str("page")) { model.page = page; model.selected = id }
+            if let page = Page(rawValue: str("page")) {
+                if page == .growth, model.growth == nil { model.refreshGrowth() }
+                model.page = page
+                model.selected = id
+            }
+        case "growthRange":
+            let formatter = GrowthReport.formatter(.current)
+            guard let from = formatter.date(from: str("from")), let through = formatter.date(from: str("through")),
+                  from <= through, through <= Date(), from >= Date(timeIntervalSince1970: 0) else {
+                throw CoachError.configuration("请选择有效的起止日期。")
+            }
+            model.refreshGrowth(from: from, through: through)
+        case "askGrowth": model.askGrowth(str("question"))
+        case "cancelGrowth": model.cancelGrowth()
+        case "stop": if let id { model.requests[id]?.cancel() }
+        case "moments":
+            if let id, let offset = p["offset"] as? Int { return json(try model.moments(id, offset: offset)) }
         case "notice": model.notice = ""
         case "start":
             model.goal = str("goal")

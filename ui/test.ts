@@ -69,3 +69,16 @@ test('day labels and timeline agree for partial minutes', () => {
   assert.equal(duration(299), '4 分钟')
   assert.equal(chartLabel(3601), '60 分')
 })
+
+import { dateRange, adherence } from './src/range'
+
+test('growth dates include today and clamp at leap months', () => {
+  assert.deepEqual(dateRange(6, new Date(2026, 5, 30)), { from: '2026-01-01', through: '2026-06-30' })
+  assert.deepEqual(dateRange(1, new Date(2024, 2, 29)), { from: '2024-02-29', through: '2024-03-29' })
+  assert.deepEqual(dateRange(0, new Date(2025, 0, 4)), { from: '2024-12-29', through: '2025-01-04' })
+})
+
+test('adherence uses only resolved checks', () => {
+  assert.equal(adherence({ kept: 0, missed: 0, unknown: 10, name: '习惯' }), '待确认')
+  assert.equal(adherence({ kept: 1, missed: 3, unknown: 15, name: '习惯' }), '25%')
+})

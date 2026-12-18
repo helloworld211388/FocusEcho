@@ -39,20 +39,32 @@ private func event(_ index: Int) -> Moment {
     #expect(!note.contains("hidden"))
     #expect(delta.excerpt(first, in: "Editor", hints: "").isEmpty)
     #expect(delta.excerpt(first + ["tests passed"], in: "Editor", hints: "") == "tests passed")
+    #expect(Privacy.clean("联系 a+b@example.org 和 名字@example.org") == "联系 ••• 和 •••")
     #expect(Privacy.isPrivate("News - Incognito"))
     #expect(Settings().excludes("微信", bundle: "chat"))
     #expect(!Settings().excludes("Code", bundle: "code"))
 }
 
-@Test func boundedTimelineKeepsEarlyMiddleAndRecent() {
-    var timeline = Timeline()
-    for i in 0..<450 { timeline.append(event(i)) }
-    #expect(timeline.entries.count == 120)
-    #expect(timeline.entries.first?.second == 0)
-    #expect(timeline.entries.last?.second == 449 * 3)
-    #expect(timeline.entries.contains(where: { (600...720).contains($0.second) }))
-    timeline.append(event(449))
-    #expect(timeline.entries.count == 120)
+@Test func pagedTimelineKeepsEveryChangeAcrossCheckpoints() throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let archive = Archive(folder: folder)
+    var work = Session(goal: "测试", minutes: 60, rules: [])
+    for i in 0..<1440 {
+        work.timeline.append(event(i))
+        if i % 5 == 0 { try archive.flush(&work) }
+    }
+    work.timeline.append(event(1439))
+    try archive.flush(&work)
+    #expect(work.timeline.entries.count <= 120)
+    #expect(work.timeline.count == 1440)
+    try archive.save(work, as: Archive.file(work.id))
+    let loaded = try #require(archive.loadSessions().first)
+    let all = try archive.moments(loaded)
+    #expect(all.map(\.second) == (0..<1440).map { $0 * 3 })
+    #expect(all[710].excerpt == "text 710")
+    try archive.removeMoments(work.id)
+    #expect(throws: (any Error).self) { try archive.moments(loaded) }
 }
 
 @Test func uncertainEvidenceAndManualCorrections() {
@@ -79,13 +91,13 @@ private func event(_ index: Int) -> Moment {
     past.chat.append(Chat(user: true, text: "private_chat"))
     let now = Session(goal: "第二章",minutes: 1,rules: [],now:origin.addingTimeInterval(100))
     let future = Session(goal: "之后",minutes: 1,rules: [],now:origin.addingTimeInterval(200))
-    let input = try Coach.context(now, history: [past, now, future], chat: false)
+    let input = try Coach.material(now, history: [past, now, future], chat: false, moments: []).text
     #expect(input.contains("第一章已完成"))
     #expect(!input.contains("private_chat"))
     #expect(!input.contains("text 101"))
     #expect(!input.contains("之后"))
     #expect(!input.contains("image_url"))
-    #expect(try !Coach.context(now, history: [], chat: false).contains("第一章已完成"))
+    #expect(try !Coach.material(now, history: [], chat: false, moments: []).text.contains("第一章已完成"))
 }
 
 @Test func medalsRequireFinishedSessionsAndConfirmedRules() {
@@ -188,7 +200,7 @@ private func event(_ index: Int) -> Moment {
     #expect(migrated.activeService == nil)
     let service = AIService(name: "Test", address: "https://example.org/v1", model: "example-large", api: .responses, effort: .low)
     for chat in [false, true] {
-        let body = try Coach.payload(work, history: [], chat: chat, images: [sample], service: service)
+        let body = Coach.payload(work.goal, kind: chat ? .chat : .visual, images: [sample], service: service)
         #expect(body["model"] as? String == "example-large")
         #expect((body["reasoning"] as? [String: String])?["effort"] == "low")
         #expect(body["store"] as? Bool == false)

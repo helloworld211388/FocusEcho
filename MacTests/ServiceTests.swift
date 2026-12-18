@@ -79,19 +79,19 @@ private func example() -> AIService {
     let work = Session(goal: "test", minutes: 20, rules: [])
     let images = [VisualHint(second: 1, jpeg: Data([11,22]))]
     var s = example()
-    let first = try Coach.payload(work, history: [], chat: false, images: images, service: s)
+    let first = Coach.payload(work.goal, kind: .visual, images: images, service: s)
     #expect(first["reasoning_effort"] as? String == "medium")
     #expect(first["model"] as? String == s.model)
     #expect(first["input"] == nil)
     let messages = try #require(first["messages"] as? [[String: Any]])
     #expect(messages.last?["content"] is [[String: Any]])
     s.effort = .auto
-    let chat = try Coach.payload(work, history: [], chat: true, images: images, service: s)
+    let chat = Coach.payload(work.goal, kind: .chat, images: images, service: s)
     #expect(chat["reasoning_effort"] == nil)
     #expect((chat["messages"] as? [[String: Any]])?.last?["content"] is String)
     s.api = .responses
     s.effort = .high
-    let alt = try Coach.payload(work, history: [], chat: false, images: images, service: s)
+    let alt = Coach.payload(work.goal, kind: .visual, images: images, service: s)
     #expect((alt["reasoning"] as? [String: String])?["effort"] == "high")
     #expect(alt["input"] != nil)
     #expect(alt["messages"] == nil)

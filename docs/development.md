@@ -17,9 +17,9 @@ open "$HOME/Applications/FocusEcho.app"
 
 ## 桌面界面
 
-`ui/src` 是 React、TypeScript 和 [Mantine](https://mantine.dev/getting-started/) 编写的共享界面。计时、工作记录、复盘、原则、勋章、服务及费用页面随应用打包，在本机离线加载。页面不直接请求任何外部服务。macOS 使用 AppKit 和 WKWebView，`Sources/FocusEcho/DesktopUI.swift` 将页面操作交给 Swift 的 `Workspace`，读取已有密钥、网络请求、读屏和磁盘写入均在原生端完成。
+`ui/src` 是 React、TypeScript 和 [Mantine](https://mantine.dev/getting-started/) 编写的共享界面。计时、工作记录、成长报告、复盘、原则、勋章、服务及费用页面随应用打包，在本机离线加载。页面不直接请求任何外部服务。macOS 使用 AppKit 和 WKWebView，`Sources/FocusEcho/DesktopUI.swift` 将页面操作交给 Swift 的 `Workspace`，读取已有密钥、网络请求、读屏和磁盘写入均在原生端完成。
 
-`ui/src/host.ts` 定义界面所需的数据。宿主提供 `postMessage({ action, ...参数 })` 并返回 Promise，首次收到 `ready` 返回完整状态，之后调用 `window.focusEchoUpdate(state)` 推送更新。日期用 Unix 毫秒表示。macOS 使用 WebKit 消息处理器，其他宿主可以注入 `window.focusEchoHost`。返回状态中不包含密钥。当前只提供 macOS 安装包，Windows 需要实现宿主接口并接入计时、采集、存储、复盘和系统操作。
+`ui/src/host.ts` 定义界面所需的数据。宿主提供 `postMessage({ action, ...参数 })` 并返回 Promise，首次收到 `ready` 返回完整状态，之后调用 `window.focusEchoUpdate(state)` 推送更新。时间戳用 Unix 毫秒表示，成长报告的起止日期使用本地日历的 YYYY-MM-DD。macOS 使用 WebKit 消息处理器，其他宿主可以注入 `window.focusEchoHost`。返回状态中不包含密钥。当前只提供 macOS 安装包，Windows 需要实现宿主接口并接入计时、采集、存储、复盘和系统操作。
 
 ## 开发与验证
 
@@ -33,6 +33,20 @@ swift build
 界面测试覆盖宿主消息、时长、服务地址、价格和应用搜索。Swift 测试使用临时目录、模拟时间和替代的到时动作，无需密钥，不会调用 AI 或锁屏。命令行工具安装不完整时，测试脚本会显式加载随工具链提供的 Swift Testing 插件。
 
 `CONFIGURATION=debug ./scripts/install.sh` 会安装「FocusEcho Preview」并单独申请权限。打包测试会检查预览版与正式版的签名标识和安装路径，不会启动任何一个版本。
+
+## 一小时的上下文测算
+
+以下是合成中文工作记录的压力测试。每条包含时间、应用、窗口、来源和新增文字。使用 Responses 格式、两个原则、无图片和历史，以 `o200k_base` 估算指令、材料和输出格式的输入 token 数。中间摘要由本机模拟，每段约 230 字。
+
+| 一小时内去重后的变化 | 一次发送全部材料 | 分段后单次最高 | 总请求数 |
+| --- | ---: | ---: | ---: |
+| 60 条，每条 70 字 | 约 5,400 | 约 5,400 | 1 |
+| 360 条，每条 90 字 | 约 33,600 | 约 13,100 | 4 |
+| 1,440 条，每条 320 字 | 约 364,500 | 约 12,100 | 33 |
+
+最后一行假设同一应用每 2.5 秒都有大量新文字。该例所有请求合计约 38.3 万输入 token，另外还需计算输出费用。分段控制单次峰值，实际用量取决于内容、服务的分词方式、模型输出和超限重试。这里的估算不代表模型服务实测账单。
+
+`MacTests/ReadingTests.swift` 覆盖分段、多轮汇总、超限恢复和追问回查。`MacTests/GrowthTests.swift` 验证半年边界、旧记录、手动纠正和删除。日常测试无需真实 API 密钥。
 
 ## 生成磁盘映像
 

@@ -78,7 +78,8 @@ export function Settings({ s }: { s: Snapshot }) {
             />
             <p className="hint">
               复盘与追问会将目标、原则、工作片段和对话发往 {s.service}
-              。仅在当次勾选画面辅助时，首次复盘会附上最多 4 张未遮盖的截图。
+              。长记录会分段阅读，多次调用分别计费。仅在当次勾选画面辅助时，首次复盘会附上最多 4
+              张未遮盖的截图。
             </p>
           </>
         ) : (
@@ -123,7 +124,8 @@ export function Settings({ s }: { s: Snapshot }) {
           </div>
         ))}
         <p className="hint">
-          专注期间在本机识别可见文字，图片不落盘。暂停时停止采集。授权后仍无法读取时，请完全退出并重开 FocusEcho。
+          专注期间在本机识别可见文字，图片不落盘。暂停时停止采集。授权后仍无法读取时，请完全退出并重开
+          FocusEcho。
         </p>
       </section>
       <section className="block">

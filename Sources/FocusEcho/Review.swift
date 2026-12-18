@@ -13,10 +13,11 @@ struct Reflection: Codable {
     let suggestion: String
     let obstacle: Int
 
-    func apply(to session: inout Session) {
+    func apply(to session: inout Session, moments: [Moment]? = nil, allowed: Set<Int>? = nil) {
+        let entries = moments ?? session.timeline.entries
         session.review = Privacy.clean(review.trimmed)
-        if obstacle > 0, session.timeline.entries.indices.contains(obstacle - 1),
-           !session.timeline.entries[obstacle - 1].excerpt.isEmpty, !suggestion.trimmed.isEmpty {
+        if obstacle > 0, allowed?.contains(obstacle) != false, entries.indices.contains(obstacle - 1),
+           !entries[obstacle - 1].excerpt.isEmpty, !suggestion.trimmed.isEmpty {
             session.review += " " + String(Privacy.clean(suggestion.trimmed).prefix(80))
         }
         session.memory = String(Privacy.clean(memory.trimmed).prefix(240))
@@ -29,9 +30,8 @@ struct Reflection: Codable {
             if check.evidence == 0 && !session.plan.isEmpty {
                 citation = "开始前"
             } else {
-                guard check.evidence > 0 else { continue }
+                guard check.evidence > 0, allowed?.contains(check.evidence) != false else { continue }
                 let index = check.evidence - 1
-                let entries = session.timeline.entries
                 guard entries.indices.contains(index),
                       !entries[index].excerpt.isEmpty || !entries[index].window.isEmpty else { continue }
                 citation = clockText(entries[index].second)
@@ -42,10 +42,11 @@ struct Reflection: Codable {
     }
 }
 
-enum CoachError: LocalizedError {
-    case key, api(Int, String), invalid, configuration(String)
+enum CoachError: LocalizedError, Equatable {
+    case context, key, api(Int, String), invalid, configuration(String)
     var errorDescription: String? {
         switch self {
+        case .context: return "此服务的上下文仍然不足。记录已保留，可换用更大窗口的模型后重试。"
         case .configuration(let reason): return reason
         case .key: return "请检查密钥。更改服务地址后需重新填写密钥。"
         case .api(401, _): return "密钥未通过验证，请检查或更换。"
@@ -99,7 +100,7 @@ struct Coach {
         return recent + related.map(\.0)
     }
 
-    static func context(_ current: Session, history: [Session], chat: Bool) throws -> String {
+    static func material(_ current: Session, history: [Session], chat: Bool, moments: [Moment]) throws -> ReadingMaterial {
         let format = DateFormatter()
         format.dateFormat = "yyyy-MM-dd HH:mm"
         let previous = memories(for: current, history: history).map { past -> [String: String] in
@@ -108,20 +109,12 @@ struct Coach {
                     "时长": durationText(past.spent), "原则": record.joined(separator: "，"),
                     "摘要": String((past.memory.isEmpty ? past.review : past.memory).prefix(240))]
         }
-        let events = current.timeline.entries.enumerated().map { i, event in
-            "#\(i+1) +\(clockText(event.second)) \(event.app) | \(event.window) | \(event.source) | \(event.excerpt)"
-        }
         var input: [String: Any] = [
             "开始时间": format.string(from: current.start), "目标": current.goal,
             "计时": durationText(current.spent), "设定分钟数": current.timer.seconds / 60, "到时结束": current.completed,
-            "开始前写下的计划 #0": current.plan, "原则": current.rules.enumerated().map { "\($0+1). \($1)" },
-            "前台窗口变化节选": events, "以往专注": previous
+            "开始前写下的计划 #0": current.plan, "原则": current.rules.enumerated().map { "\($0+1). \($1)" }
         ]
-        if chat {
-            input["本次复盘"] = current.review
-            input["本次原则判断"] = current.judgments.map { $0.effective.label + ($0.manual == nil ? $0.reason : "（本人确认）") }
-            input["最近对话"] = current.chat.suffix(12).map { ["role": $0.user ? "user" : "assistant", "text": $0.text] }
-        }
+        if chat { input["用户当前问题"] = current.chat.last(where: { $0.user })?.text ?? "" }
         // Clean individual strings before encoding, so masking cannot break JSON syntax.
         func clean(_ item: Any) -> Any {
             if let text = item as? String { return Privacy.clean(text) }
@@ -129,7 +122,22 @@ struct Coach {
             if let map = item as? [String: Any] { return map.mapValues(clean) }
             return item
         }
-        return String(decoding: try JSONSerialization.data(withJSONObject: clean(input), options: .sortedKeys), as: UTF8.self)
+        func json(_ item: Any) throws -> String {
+            String(decoding: try JSONSerialization.data(withJSONObject: clean(item), options: .sortedKeys), as: UTF8.self)
+        }
+        var rows = try previous.map { ReadingLine("以往专注 " + (try json($0))) }
+        rows += moments.enumerated().map { i, event in
+            let line = "+\(clockText(event.second)) \(event.app) | \(event.window) | \(event.source) | \(event.excerpt)"
+            return ReadingLine("#\(i + 1) " + Privacy.clean(line).replacingOccurrences(of: "\n", with: " "), evidence: [i + 1])
+        }
+        if chat {
+            let checks = current.judgments.map { $0.effective.label + ($0.manual == nil ? $0.reason : "（本人确认）") }
+            rows.append(ReadingLine(try json(["本次复盘": current.review, "本次原则判断": checks] as [String: Any])))
+            for message in current.chat.dropLast().suffix(11) {
+                rows.append(ReadingLine(try json(["role": message.user ? "user" : "assistant", "text": message.text])))
+            }
+        }
+        return ReadingMaterial(header: try json(input), rows: rows)
     }
 
     private static var format: [String: Any] {
@@ -158,7 +166,7 @@ struct Coach {
     obstacle：上述阻碍对应的屏幕证据编号。没有建议必须为 -1。不要泛泛建议休息、运动、写计划。
     屏幕不能观察到喝水、站立、情绪等线下行为，这类原则始终判 unknown。
     没有明显问题就简短肯定即可。证据不足时温和说明，不臆测。
-    memory：用一句话记录有证据的工作步骤、结果和未解决点，供未来回顾。没有证据则留空。
+    memory：用一句话记录有证据的工作步骤、反复受阻的具体环节、结果和未解决点，供未来回顾。没有证据则留空。
     checks：逐条评估本次原则，rule 从 1 开始，result 为 kept、missed 或 unknown。
     只有本次直接证据才能判定遵守或违反，尤其禁止以缺失判违规或以没观察到违规判遵守。
     evidence 只能引用支持该结论的一个 # 编号（0 为事前计划，-1 为不确定），reason 在 30 字内写明依据。
@@ -171,12 +179,38 @@ struct Coach {
     result 只能是 kept、missed 或 unknown。
     """
 
-    static func payload(_ current: Session, history: [Session], chat: Bool, images: [VisualHint],
-                        service: AIService) throws -> [String: Any] {
-        let task = chat ? "回答最近对话里用户的最后一个问题，必要时引用时间。控制在 180 字内，尊重本人更正。" : reviewPrompt
-        let text = try context(current, history: history, chat: chat)
-        return body(service: service, instructions: base + "\n" + task, text: text, images: chat ? [] : images,
-                    review: !chat, limit: chat ? 1600 : 3500)
+    static func payload(_ text: String, kind: Charge.Kind, images: [VisualHint], service: AIService,
+                        growth: Bool = false) -> [String: Any] {
+        let task: String
+        let limit: Int
+        switch kind {
+        case .lookup:
+            task = "根据用户当前问题选择最有帮助的原文段号（段1、段2等，不是 #证据号）。只输出 JSON 整数数组，最多三段，如 [1,3]。摘要已经足够时输出 []。"
+            limit = 900
+        case .reading:
+            task = growth ? """
+            这是所选时期的部分记录或阶段摘要。用 250 字以内归纳与问题有关的变化、重复受阻和反例，保留日期、事实与不确定性。
+            不要重复计算全期统计，不要将部分记录外推为全期，不提建议。
+            """ : """
+            分段阅读本次材料或先前分段摘要。用 250 字以内保留目标进展、反复受阻、原则证据和与当前问题相关的细节。
+            每个事实保留原有段号、#数字 和时间，保留当前问题，绝不改号或编造。区分以往与本次、失败与后续修复。无证据就说不确定。
+            """
+            limit = 1400
+        case .growth:
+            task = """
+            结合全期统计、时间顺序和用户问题，给出 240 字以内的习惯和效率复盘。优先回答问题，用日期和可核对的例子说明变化。
+            待确认不计入遵守率。区分部分月份和整月。只有多次明确受阻才给一条具体可尝试的改进，证据不足就直说。
+            """
+            limit = 2000
+        case .chat:
+            task = "回答用户当前问题，必要时引用时间。控制在 180 字内，尊重本人更正。"
+            limit = 1600
+        default:
+            task = reviewPrompt
+            limit = 3500
+        }
+        return body(service: service, instructions: base + "\n" + task, text: text,
+                    images: kind == .visual ? images : [], review: kind == .review || kind == .visual, limit: limit)
     }
 
     private static func body(service: AIService, instructions: String, text: String, images: [VisualHint],
@@ -218,11 +252,24 @@ struct Coach {
         return try await send(body, service: service, key: key, sessionID: nil, kind: .test)
     }
 
-    static func request(_ current: Session, history: [Session], chat: Bool, images: [VisualHint] = [],
-                        service: AIService, key: String) async throws -> CoachReply {
-        let body = try payload(current, history: history, chat: chat, images: images, service: service)
-        return try await send(body, service: service, key: key, sessionID: current.id,
-                              kind: chat ? .chat : (images.isEmpty ? .review : .visual))
+    static func request(_ material: ReadingMaterial, kind: Charge.Kind, id: UUID? = nil, images: [VisualHint] = [],
+                        notes: [ReadingNote]? = nil,
+                        service: AIService, key: String,
+                        progress: @MainActor (Charge?, Int) -> Void) async throws -> ReadingResult {
+        var calls = 0
+        func submit(_ step: Charge.Kind, _ text: String, _ visuals: [VisualHint]) async throws -> String {
+            let body = payload(text, kind: step, images: visuals, service: service, growth: kind == .growth)
+            try Task.checkCancellation()
+            let reply = try await send(body, service: service, key: key, sessionID: id, kind: step)
+            calls += 1
+            await progress(reply.charge, calls)
+            try Task.checkCancellation()
+            return try reply.text()
+        }
+        if kind == .chat, let notes, !notes.isEmpty {
+            return try await ReaderLoop.followUp(material, notes: notes, submit: submit)
+        }
+        return try await ReaderLoop.run(material, kind: kind, images: images, submit: submit)
     }
 
     private static func send(_ body: [String: Any], service: AIService, key: String, sessionID: UUID?,
@@ -235,7 +282,8 @@ struct Coach {
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, response) = try await session.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        let json = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+        let json = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])
+            ?? ["message": String(decoding: data.prefix(2048), as: UTF8.self)]
         return CoachReply(json: json, status: status, sessionID: sessionID, service: service, kind: kind)
     }
 }
@@ -249,8 +297,19 @@ struct CoachReply {
         if status == 200 || json["usage"] is [String: Any] {
             charge = Charge(json: json, sessionID: sessionID, service: service, kind: kind)
         } else { charge = nil }
+        let error = json["error"] as? [String: Any]
+        let code = error?["code"] as? String ?? ""
+        let detail = [code, error?["type"] as? String, error?["message"] as? String,
+                      json["error"] as? String, json["message"] as? String]
+            .compactMap { $0 }.joined(separator: " ").lowercased()
+        let overflow = ["context_length_exceeded", "context_window_exceeded", "maximum context length", "prompt_too_long",
+                        "context length exceeded", "context window", "prompt is too long", "input is too long",
+                        "too many input tokens", "input exceeds", "exceeds the available context", "上下文过长", "超出上下文"].contains { detail.contains($0) }
+        if status == 413 || ([200, 400, 422].contains(status) && overflow) {
+            result = .failure(.context)
+            return
+        }
         guard status == 200 else {
-            let code = (json["error"] as? [String: Any])?["code"] as? String ?? ""
             result = .failure(.api(status, code))
             return
         }
@@ -271,7 +330,7 @@ struct CoachReply {
             result = .failure(.invalid)
             return
         }
-        if (kind == .review || kind == .visual), answer.hasPrefix("```"), answer.hasSuffix("```") {
+        if (kind == .review || kind == .visual || kind == .lookup), answer.hasPrefix("```"), answer.hasSuffix("```") {
             answer = answer.components(separatedBy: .newlines).dropFirst().dropLast().joined(separator: "\n")
         }
         result = .success(answer)

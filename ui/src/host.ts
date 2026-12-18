@@ -1,4 +1,4 @@
-export type Page = '专注' | '工作记录' | '我的原则' | '勋章' | '设置'
+export type Page = '专注' | '工作记录' | '成长报告' | '我的原则' | '勋章' | '设置'
 export interface Rates {
   input: number
   output: number
@@ -56,12 +56,43 @@ export interface Work {
   rules: string[]
   judgments: { result: string; manual?: string; reason: string }[]
   timeline: {
+    archivedCount?: number
     textReadings: number
     entries: { id: string; second: number; app: string; window: string; source: string; excerpt: string }[]
   }
   chat: { id: string; user: boolean; text: string }[]
 }
+export interface RuleHistory {
+  name: string
+  kept: number
+  missed: number
+  unknown: number
+}
 export interface Snapshot {
+  growth?: {
+    from: string
+    through: string
+    days: number
+    total: number
+    completed: number
+    entries: { id: string; goal: string; spent: number; completed: boolean; date: string }[]
+    rules: RuleHistory[]
+    months: {
+      name: string
+      count: number
+      completed: number
+      total: number
+      switches: number
+      observed: number
+      rules: Record<string, RuleHistory>
+    }[]
+  }
+  growthChat?: Work['chat']
+  growthWaiting?: boolean
+  growthCalls?: number
+  growthError?: string
+  calls?: number
+  pageSize?: number
   page: Page
   remaining: number
   status: string

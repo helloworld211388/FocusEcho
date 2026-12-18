@@ -91,6 +91,7 @@ struct Session: Codable, Identifiable {
     var review = ""
     var memory = ""
     var chat: [Chat] = []
+    var readingNotes: [ReadingNote]?
 
     init(goal: String, plan: String = "", minutes: Int, rules: [String], now: Date = Date()) {
         id = UUID()

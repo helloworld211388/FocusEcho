@@ -1,6 +1,6 @@
 {
   "name": "focusecho-desktop",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "scripts": {
     "build": "tsc --noEmit && esbuild src/main.tsx --bundle --minify --target=safari17,chrome120 --outdir=../.build/ui --legal-comments=linked && node -e \"require('node:fs').copyFileSync('src/index.html','../.build/ui/index.html')\"",

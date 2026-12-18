@@ -7,7 +7,9 @@ enum Privacy {
         #"(?i)https?://[^\s/]+@[^\s]+"#,
         #"(?i)(?:\?|#)[a-z0-9_.-]+=[^\s]+"#,
         #"[a-zA-Z0-9_\-+/=]{36,}"#,
-        #"[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}"#
+        // Only try the beginning of each word. Retrying from every character
+        // makes long CJK paragraphs quadratic even when no address is present.
+        #"(?<![\w.+-])[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}"#
     ].map { try! NSRegularExpression(pattern: $0) }
 
     static func clean(_ text: String) -> String {
@@ -45,23 +47,60 @@ struct Timeline: Codable {
     private(set) var readings = 0
     private(set) var textReadings = 0
 
+    // Older timelines were thinned. Their historical switch counts are unknowable.
+    private(set) var switches: Int?
+    private(set) var archivedCount: Int?
+    var count: Int { (archivedCount ?? 0) + entries.count }
+
     mutating func append(_ moment: Moment) {
         readings += 1
         if !moment.excerpt.isEmpty { textReadings += 1 }
         if let last = entries.last, last.app == moment.app, last.window == moment.window,
            moment.excerpt == last.excerpt || moment.excerpt.isEmpty { return }
+        if readings == 1 { switches = 0 }
+        if let last = entries.last, last.app != moment.app { switches? += 1 }
         entries.append(moment)
-        // Preserve the beginning, recent activity and rare context switches. Thin out
-        // the densest stretches first, e.g. a terminal scrolling every few seconds.
-        if entries.count > 120 {
-            func cost(_ i: Int) -> Int {
-                let span = entries[i+1].second - entries[i-1].second
-                let switched = entries[i].app != entries[i-1].app || entries[i].window != entries[i-1].window
-                return span + (switched ? 25 : 0) + (entries[i].excerpt.isEmpty ? 0 : 12)
+    }
+
+    // Write complete pages first. The checkpoint only references pages already on disk.
+    // Leave at least one entry in memory for de-duplication at page boundaries.
+    static let pageSize = 120
+    mutating func flush(_ write: (Int, [Moment]) throws -> Void) rethrows {
+        while entries.count > Self.pageSize {
+            let offset = archivedCount ?? 0
+            try write(offset, Array(entries.prefix(Self.pageSize)))
+            archivedCount = offset + Self.pageSize
+            entries.removeFirst(Self.pageSize)
+        }
+    }
+}
+
+extension Archive {
+    func flush(_ work: inout Session) throws {
+        let id = work.id
+        try work.timeline.flush { offset, page in
+            try save(page, as: "moments-\(id)-\(offset).json")
+        }
+    }
+
+    func moments(_ work: Session, offset: Int? = nil) throws -> [Moment] {
+        var result: [Moment] = []
+        let archived = work.timeline.archivedCount ?? 0
+        for start in stride(from: 0, to: archived, by: Timeline.pageSize) where offset == nil || offset == start {
+            guard let page: [Moment] = try read("moments-\(work.id)-\(start).json"),
+                  page.count == Timeline.pageSize else {
+                throw CoachError.configuration("部分工作片段无法读取，请检查本机数据目录。")
             }
-            if let index = (3..<(entries.count - 6)).min(by: { cost($0) < cost($1) }) {
-                entries.remove(at: index)
-            }
+            result.append(contentsOf: page)
+        }
+        if offset == nil || offset == archived { result.append(contentsOf: work.timeline.entries) }
+        return result
+    }
+
+    func removeMoments(_ id: UUID) throws {
+        let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        for name in names where name.hasPrefix("moments-\(id)-") && name.hasSuffix(".json") {
+            try remove(name)
         }
     }
 }

@@ -49,12 +49,15 @@ struct TokenUse: Codable {
 
 struct Charge: Identifiable, Codable {
     enum Kind: String, Codable {
-        case review, visual, chat, test
+        case review, visual, chat, test, reading, growth, lookup
         var label: String {
             switch self {
             case .review: return "文字复盘"
             case .visual: return "图文复盘"
             case .chat: return "复盘对话"
+            case .lookup: return "定位片段"
+            case .reading: return "分段阅读"
+            case .growth: return "成长报告"
             case .test: return "测试服务"
             }
         }

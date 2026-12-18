@@ -2,7 +2,7 @@ import AppKit
 import Combine
 
 enum Page: String, CaseIterable {
-    case focus = "专注", history = "工作记录", rules = "我的原则", awards = "勋章", settings = "设置"
+    case focus = "专注", history = "工作记录", growth = "成长报告", rules = "我的原则", awards = "勋章", settings = "设置"
 }
 
 @MainActor
@@ -25,14 +25,33 @@ final class Workspace: ObservableObject {
                 includeVisuals = false
                 resetReader()
             }
+            if oldValue.activeService != settings.activeService || oldValue.online != settings.online ||
+                oldValue.useHistory != settings.useHistory {
+                cancelGrowth()
+                growthChat = []
+                for task in requests.values { task.cancel() }
+            }
             if (!settings.online && oldValue.online) || (oldValue.canReview && !settings.canReview) {
                 includeVisuals = false
-                for task in requests.values { task.cancel() }
             }
         }
     }
     @Published private(set) var active: Session?
-    @Published private(set) var sessions: [Session] = []
+    @Published private(set) var sessions: [Session] = [] {
+        didSet {
+            if growth != nil {
+                refreshGrowth()
+            }
+        }
+    }
+    @Published private(set) var calls: [UUID: Int] = [:]
+    @Published private(set) var growth: GrowthReport?
+    @Published private(set) var growthChat: [Chat] = []
+    @Published private(set) var growthTask: Task<Void, Never>?
+    @Published private(set) var growthError = ""
+    @Published private(set) var growthCalls = 0
+    private var growthRange: (Date, Date)?
+    private var growthID = UUID()
     @Published private(set) var charges: [Charge] = []
     private(set) var billingReadable = true
     @Published private(set) var remaining = 0
@@ -155,6 +174,7 @@ final class Workspace: ObservableObject {
     func finish(now: Date = Date()) {
         guard var work = active else { return }
         work.end = now
+        persist { try archive.flush(&work) }
         resetReader()
         active = nil
         onTime?(nil, false)
@@ -176,6 +196,10 @@ final class Workspace: ObservableObject {
 
     func checkpoint(_ now: Date) {
         guard var draft = active else { return }
+        persist {
+            try archive.flush(&draft)
+            if draft.timeline.archivedCount != active?.timeline.archivedCount { active = draft }
+        }
         // Restoring a checkpoint must never lock the Mac on the next launch.
         if !draft.timer.paused { draft.timer.toggle(now) }
         persist { try archive.save(draft, as: "active.json") }
@@ -188,9 +212,15 @@ final class Workspace: ObservableObject {
         persist { try archive.save(sessions[i], as: Archive.file(id)) }
     }
 
+    func moments(_ id: UUID, offset: Int) throws -> [Moment] {
+        guard let work = sessions.first(where: { $0.id == id }) else { return [] }
+        return try archive.moments(work, offset: offset)
+    }
+
     func delete(_ id: UUID) {
         requests[id]?.cancel()
         persist {
+            try archive.removeMoments(id)
             try archive.remove(Archive.file(id))
             sessions.removeAll { $0.id == id }
             failures[id] = nil
@@ -252,24 +282,90 @@ final class Workspace: ObservableObject {
         guard let current = sessions.first(where: { $0.id == id }) else { return }
         let chat = question != nil || retryChat
         failures[id] = nil
+        calls[id] = 0
         requests[id] = Task {
-            defer { requests[id] = nil }
+            defer { requests[id] = nil; calls[id] = nil }
             do {
                 let key = try archive.apiKey(for: service)
-                let reply = try await Coach.request(current, history: settings.useHistory ? sessions : [],
-                                                    chat: chat, images: images, service: service, key: key)
-                if let charge = reply.charge { record(charge) }
+                let history = settings.useHistory ? sessions : []
+                let (moments, material) = try await Self.prepare(current, archive: archive, history: history, chat: chat)
+                let mode: Charge.Kind = chat ? .chat : (images.isEmpty ? .review : .visual)
+                let result = try await Coach.request(material, kind: mode, id: id, images: images,
+                                                     notes: current.readingNotes, service: service, key: key) { charge, count in
+                    if let charge { self.record(charge) }
+                    self.calls[id] = count
+                }
                 try Task.checkCancellation()
-                let answer = try reply.text()
+                let answer = result.answer
+                if result.skippedImages { notice = "画面超出服务限制，本次已改为文字复盘。" }
                 if chat {
                     update(id) { $0.chat.append(Chat(user: false, text: Privacy.clean(answer))) }
                 } else {
                     guard let reflection = try? JSONDecoder().decode(Reflection.self, from: Data(answer.utf8)),
                           !reflection.review.trimmed.isEmpty else { throw CoachError.invalid }
-                    update(id) { reflection.apply(to: &$0) }
+                    update(id) {
+                        reflection.apply(to: &$0, moments: moments, allowed: result.evidence)
+                        $0.readingNotes = result.notes.isEmpty ? nil : result.notes
+                    }
                 }
             } catch {
                 if !Task.isCancelled { failures[id] = "没有收到回复。\(error.localizedDescription)" }
+            }
+        }
+    }
+
+    private nonisolated static func prepare(_ current: Session, archive: Archive, history: [Session],
+                                            chat: Bool) async throws -> ([Moment], ReadingMaterial) {
+        let moments = try archive.moments(current)
+        return (moments, try Coach.material(current, history: history, chat: chat, moments: moments))
+    }
+
+    func cancelGrowth() {
+        growthID = UUID()
+        growthTask?.cancel()
+        growthTask = nil
+        growthError = ""
+        growthCalls = 0
+    }
+
+    func refreshGrowth(from: Date? = nil, through: Date? = nil) {
+        if let from, let through { growthRange = (from, through) }
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
+        let tomorrow = cal.date(byAdding: .day, value: 1, to: today)!
+        let range = growthRange ?? (cal.date(byAdding: .month, value: -6, to: tomorrow)!, today)
+        cancelGrowth()
+        growthChat = []
+        growth = GrowthReport(sessions, from: range.0, through: range.1)
+    }
+
+    private nonisolated static func prepareGrowth(_ report: GrowthReport, prompt: String, conversation: [Chat]) async -> ReadingMaterial {
+        report.material(question: prompt, conversation: conversation)
+    }
+
+    func askGrowth(_ question: String) {
+        guard let report = growth, !report.entries.isEmpty, growthTask == nil, settings.online, settings.useHistory,
+              let service = settings.activeService else { return }
+        let prompt = question.trimmed.isEmpty ? "这段时间有哪些习惯变化和反复遇到的效率问题？" : String(question.trimmed.prefix(2000))
+        let prior = growthChat
+        let run = UUID()
+        growthID = run
+        growthCalls = 0
+        growthError = ""
+        growthTask = Task {
+            defer { if growthID == run { growthTask = nil } }
+            do {
+                let key = try archive.apiKey(for: service)
+                let material = await Self.prepareGrowth(report, prompt: prompt, conversation: prior)
+                let result = try await Coach.request(material, kind: .growth, service: service, key: key) { charge, count in
+                    if let charge { self.record(charge) }
+                    if self.growthID == run { self.growthCalls = count }
+                }
+                try Task.checkCancellation()
+                growthChat.append(Chat(user: true, text: prompt))
+                growthChat.append(Chat(user: false, text: Privacy.clean(result.answer)))
+            } catch {
+                if !Task.isCancelled { growthError = error.localizedDescription }
             }
         }
     }

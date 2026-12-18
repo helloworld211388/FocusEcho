@@ -1,0 +1,132 @@
+import Foundation
+import Testing
+@testable import FocusEcho
+
+@Test func contextOverflowIsDistinctFromQuotaAndInvalidOutput() throws {
+    let service = AIService()
+    for (status, reason) in [(400,"context_length_exceeded"), (413,""), (422,"maximum context length")] {
+        let reply = CoachReply(json: ["error":["message":reason]], status: status,
+                               sessionID: nil, service: service, kind: .review)
+        #expect(throws: CoachError.context) { try reply.text() }
+    }
+    let limited = CoachReply(json: ["error":["code":"insufficient_quota"]], status: 429,
+                             sessionID: nil, service: service, kind: .chat)
+    #expect(throws: CoachError.api(429, "insufficient_quota")) { try limited.text() }
+}
+
+@Test func allChunksVisitedAndCitationsScopedEvenAfterOverflow() async throws {
+    let material = ReadingMaterial(header: "任务", rows: (1...200).map {
+        ReadingLine("原始记录 #\($0) " + String(repeating: "中", count: 55), evidence: [$0])
+    })
+    var seen: [Int] = [], rejected = 0, merges = 0
+    let result = try await ReaderLoop.run(material, kind: .review) { kind, text, _ in
+        if text.utf8.count > 4000 { rejected += 1; throw CoachError.context }
+        if kind == .review { return "完成" }
+        let ids = text.split(separator: "\n").compactMap { line in
+            line.hasPrefix("原始记录") ? Int(line.split(separator: " ")[1].dropFirst()) : nil
+        }
+        seen += ids
+        if ids.isEmpty { merges += 1 }
+        return "#\(ids.first ?? 1) #999 " + String(repeating: "摘要", count: 50)
+    }
+    #expect(result.answer == "完成" && rejected > 0 && merges > 0)
+    #expect(seen == Array(1...200))
+    #expect(result.evidence == [1])
+}
+
+@Test func smallRequestsStaySingleAndErrorsDoNotLoop() async throws {
+    let material = ReadingMaterial(header: "你好", rows: [ReadingLine("片段")])
+    var calls = 0
+    let answer = try await ReaderLoop.run(material, kind: .chat) { kind, _, _ in
+        calls += 1
+        #expect(kind == .chat)
+        return "好"
+    }
+    #expect(answer.answer == "好" && calls == 1)
+    await #expect(throws: CoachError.api(401, "")) {
+        try await ReaderLoop.run(material, kind: .chat) { _, _, _ in
+            calls += 1
+            throw CoachError.api(401, "")
+        }
+    }
+    #expect(calls == 2)
+    await #expect(throws: CoachError.context) {
+        try await ReaderLoop.run(material, kind: .chat) { _, _, _ in
+            calls += 1
+            throw CoachError.context
+        }
+    }
+    #expect(calls < 12)
+}
+
+@Test func followUpCanReopenSelectedOriginalPagesWithoutSendingAllOfThem() async throws {
+    let rows = (1...100).map { ReadingLine("#\($0) 数据\($0) " + String(repeating: "文", count: 300), evidence: [$0]) }
+    let work = ReadingMaterial(header: "复盘", rows: [ReadingLine("以往的项目")] + rows)
+    let review = try await ReaderLoop.run(work, kind: .review) { _, _, _ in "阶段结论" }
+    #expect(review.notes.count == 2)
+    #expect(review.notes.first?.from == 1 && review.notes.last?.through == 100)
+    let question = ReadingMaterial(header: "最后一条有什么变化", rows: rows + [ReadingLine("本人更正")])
+    var asked = false
+    let reply = try await ReaderLoop.followUp(question, notes: review.notes) { kind, text, _ in
+        #expect(text.contains("最后一条有什么变化"))
+        #expect(!text.contains("数据1 "))
+        if kind == .lookup {
+            #expect(text.contains("阶段结论") && !text.contains("数据100 "))
+            asked = true
+            return "[2,2,999,-1]"
+        }
+        #expect(text.contains("本人更正") && text.contains("数据100 "))
+        return "回答"
+    }
+    #expect(asked && reply.answer == "回答")
+}
+
+@Test func imagesAreDroppedOnlyOnActualOverflow() async throws {
+    let photo = VisualHint(second: 2, jpeg: Data([1,2,3]))
+    var calls: [Charge.Kind] = []
+    let result = try await ReaderLoop.run(ReadingMaterial(header: "任务", rows: []), kind: .visual, images: [photo]) { kind, _, photos in
+        calls.append(kind)
+        if !photos.isEmpty { throw CoachError.context }
+        return "没有图片"
+    }
+    #expect(calls == [.visual, .review] && result.skippedImages)
+}
+
+@Test func veryLongPlanAndOldChatRemainBoundedAndPrivate() async throws {
+    var session = Session(goal: "检查", plan: String(repeating: "开始前拟定计划", count: 6000) + "计划末尾",
+                          minutes: 60, rules: ["提交前检查"])
+    session.chat = [Chat(user: false, text: "password: secretvalue"), Chat(user: true, text: "核对最新改动")]
+    let input = try Coach.material(session, history: [], chat: true, moments: [])
+    var end = false, question = false
+    _ = try await ReaderLoop.run(input, kind: .chat) { _, text, _ in
+        #expect(text.utf8.count <= ReaderLoop.initialBudget)
+        #expect(!text.contains("secretvalue"))
+        if text.contains("计划末尾") { end = true }
+        if text.contains("核对最新改动") { question = true }
+        return "记录已核对。"
+    }
+    #expect(end && question)
+}
+
+@Test func unreferencedEvidenceCannotChangeRulesOrGiveAdvice() {
+    var session = Session(goal: "核查", minutes: 20, rules: ["先测试"])
+    session.timeline.append(Moment(second: 2, app: "IDE", window: "测试", excerpt: "准备", source: "OCR"))
+    session.timeline.append(Moment(second: 4, app: "IDE", window: "测试", excerpt: "通过", source: "OCR"))
+    let decision = Reflection(review: "已检查。", memory: "", checks: [
+        .init(rule: 1, result: .kept, evidence: 2, reason: "通过")
+    ], suggestion: "没有依据的建议", obstacle: 2)
+    decision.apply(to: &session, allowed: [1])
+    #expect(session.review == "已检查。" && session.judgments[0].effective == .unknown)
+}
+
+@Test func recoveryReusesSuccessfulBatchesWhenLaterSliceFails() async throws {
+    let rows = (1...300).map { ReadingLine("行\($0) " + String(repeating: "文", count: 110)) }
+    var first = 0, attempts = 0, rejected = false
+    _ = try await ReaderLoop.run(ReadingMaterial(header: "问题", rows: rows), kind: .growth) { _, text, _ in
+        attempts += 1
+        if text.contains("行1 ") { first += 1 }
+        if attempts == 2 { rejected = true; throw CoachError.context }
+        return "一段摘要"
+    }
+    #expect(first == 1 && rejected && attempts > 3)
+}

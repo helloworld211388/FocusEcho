@@ -14,6 +14,7 @@ import {
   AlarmClock,
   BookOpenCheck,
   ChartNoAxesColumn,
+  ChartSpline,
   Check,
   CheckCheck,
   ChevronRight,
@@ -37,6 +38,7 @@ import '@mantine/core/styles.css'
 import './style.css'
 import { call, clock, duration, navigate, Snapshot } from './host'
 import { Settings } from './settings'
+import { Growth } from './growth'
 import { History } from './history'
 
 const theme = createTheme({
@@ -75,6 +77,7 @@ const theme = createTheme({
 const tabs = [
   ['专注', AlarmClock],
   ['工作记录', ChartNoAxesColumn],
+  ['成长报告', ChartSpline],
   ['我的原则', BookOpenCheck],
   ['勋章', Medal],
   ['设置', Settings2],
@@ -118,6 +121,7 @@ function App() {
         <div className="content">
           {state.page === '专注' && <Focus s={state} />}
           {state.page === '工作记录' && <History s={state} />}
+          {state.page === '成长报告' && <Growth s={state} />}
           {state.page === '我的原则' && <Rules s={state} />}
           {state.page === '勋章' && <Awards s={state} />}
           {state.page === '设置' && <Settings s={state} />}
@@ -327,7 +331,7 @@ function Focus({ s }: { s: Snapshot }) {
               <ShieldCheck size={14} />
               {prefs.record ? (s.screen ? '本机读屏' : '读屏未授权，点此设置') : '不读屏'} ·{' '}
               {s.canReview
-                ? '结束后发送' + (s.visuals ? '图文' : '文字') + '到 ' + s.service
+                ? '结束后发送' + (s.visuals ? '图文' : '文字') + '到 ' + s.service + '，长记录分次计费'
                 : '仅保存在本机'}
               <ChevronRight size={13} />
             </button>
