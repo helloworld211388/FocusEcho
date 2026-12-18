@@ -199,3 +199,49 @@ import Testing
     #expect(ReaderLoop.budget(for: service) < 64_000)
     #expect(ReaderLoop.budget(for: AIService()) > 100_000)
 }
+
+@Test func shortAnswerFromNotesDoesNotPayForASecondPass() async throws {
+    let mat = ReadingMaterial(header: "用户当前问题", rows: [ReadingLine("原文", evidence: [1])])
+    var calls = 0
+    let result = try await ReaderLoop.followUp(mat, notes: [ReadingNote(from: 1, through: 1, text: "完成校验")]) { _, _, _ in
+        calls += 1
+        return #"{"answer":"完成校验。"}"#
+    }
+    #expect(calls == 1 && result.answer == "完成校验。")
+}
+
+@Test func focusedEvidenceLookupIsLocalAndBounded() async throws {
+    let rows = (1...400).map { ReadingLine("片段\($0)。", evidence: [$0]) }
+    let mat = ReadingMaterial(header: "核对报错", rows: rows)
+    let notes = [ReadingNote(from: 1, through: 400, text: "报错 #201")]
+    var requests: [String] = []
+    _ = try await ReaderLoop.followUp(mat, notes: notes) { kind, text, _ in
+        if kind == .lookup { return #"{"evidence":[201,201,0,-1,9223372036854775807]}"# }
+        requests.append(text)
+        return "核对过了"
+    }
+    #expect(requests.count == 1)
+    let excerpt = requests.joined()
+    #expect(excerpt.contains("片段201。") && excerpt.contains("片段200。") && excerpt.contains("片段202。"))
+    #expect(!excerpt.contains("片段15。") && !excerpt.contains("片段400。"))
+}
+
+@Test func largeDirectReviewCanAnswerFromItsLocalIndexWithoutReplayingOCR() async throws {
+    var session = Session(goal: "查验", minutes: 60, rules: [])
+    session.review = "核对完成"
+    session.chat = [Chat(user: true, text: "上次结论是什么")]
+    let events = (1...620).map { i in
+        Moment(second: i, app: "IDE", window: "调试", excerpt: "不同文字\(i)" + String(repeating: "示", count: 43), source: "OCR")
+    }
+    let mat = try Coach.material(session, history: [], chat: true, moments: events)
+    let notes = ReaderLoop.localIndex(mat)
+    #expect(notes.first?.from == 1 && notes.last?.through == 620)
+    var requests: [String] = []
+    _ = try await ReaderLoop.followUp(mat, notes: notes) { _, text, _ in
+        requests.append(text)
+        return #"{"answer":"核对完成。"}"#
+    }
+    #expect(requests.count == 1)
+    #expect(requests.first?.contains("核对完成") == true && requests.first?.contains("不同文字") == false)
+    #expect(ReaderLoop.localIndex(ReadingMaterial(header: "短", rows: Array(mat.rows.prefix(8)))).isEmpty)
+}

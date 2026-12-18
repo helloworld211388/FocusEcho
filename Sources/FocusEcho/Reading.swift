@@ -73,6 +73,30 @@ enum ReaderLoop {
         return allowed.intersection(ids)
     }
 
+    // A larger first pass can now finish without generating any notes. For a
+    // subsequent question, use an inexpensive time/window directory in that case.
+    static func localIndex(_ material: ReadingMaterial) -> [ReadingNote] {
+        let events = material.rows.filter { $0.screen != nil }
+        let first = ReadingBatch(header: "", rows: events, start: 0, budget: 48_000,
+                                 repeated: ReadingBatch.repetitions(events))
+        guard first.end < events.count else { return [] }
+        return stride(from: 0, to: events.count, by: 96).compactMap { start in
+            let page = events[start...].prefix(96)
+            guard let begin = page.first, let end = page.last,
+                  let low = begin.evidence.first, let high = end.evidence.first,
+                  let from = begin.screen, let to = end.screen else { return nil }
+            var seen = Set<String>()
+            let titles = page.compactMap(\.screen).map(\.window).filter { seen.insert($0).inserted }
+            let label = titles.prefix(5).map { String($0.prefix(56)) }.joined(separator: "、")
+            return ReadingNote(from: low, through: high, text: "窗口索引（非结论）\(from.stamp) 到 \(to.stamp) \(label)")
+        }
+    }
+
+    private struct Lookup: Decodable {
+        let answer: String?
+        let evidence: [Int]?
+    }
+
     // The model can select at most three existing ranges from this session.
     // A response never supplies a file path, a command, or another session ID.
     static func followUp(_ material: ReadingMaterial, notes: [ReadingNote], maxBytes: Int = initialBudget,
@@ -82,8 +106,21 @@ enum ReaderLoop {
             index.rows.append(ReadingLine("段\(i + 1)（#\(note.from) 至 #\(note.through)）\(note.text)"))
         }
         let plan = try await run(index, kind: .lookup, maxBytes: maxBytes, submit: submit)
-        let ids = (try? JSONDecoder().decode([Int].self, from: Data(plan.answer.utf8))) ?? []
+        let data = Data(plan.answer.utf8)
+        let decision = try? JSONDecoder().decode(Lookup.self, from: data)
+        if let answer = decision?.answer?.trimmed, !answer.isEmpty, decision?.evidence?.isEmpty != false {
+            return ReadingResult(notes: [], answer: answer, evidence: [], skippedImages: false)
+        }
+        // Accept a short neighborhood only for IDs present in this session.
+        // Older services can still return an array of segment numbers.
+        let valid = Set(material.rows.flatMap(\.evidence))
         var ranges: [ClosedRange<Int>] = []
+        for id in decision?.evidence ?? [] where id > 0 && id <= Int.max - 5 && valid.contains(id) {
+            if ranges.contains(where: { $0.contains(id) }) { continue }
+            ranges.append(max(1, id - 5)...(id + 5))
+            if ranges.count == 3 { break }
+        }
+        let ids = (try? JSONDecoder().decode([Int].self, from: data)) ?? []
         for id in ids where id > 0 && id <= notes.count {
             let note = notes[id-1]
             guard note.from > 0, note.from <= note.through else { continue }
@@ -92,7 +129,7 @@ enum ReaderLoop {
             if ranges.count == 3 { break }
         }
         if ranges.isEmpty {
-            index.rows.append(ReadingLine("本次仅有分段摘要。缺少细节请直说，不要推测。"))
+            index.rows.append(ReadingLine("本次仅有索引和已有摘要。缺少细节请直说，不要推测。"))
         } else {
             index.rows.append(ReadingLine("以下为按问题调取的本次原文节选，优先核对。"))
             index.rows += material.rows.filter { row in

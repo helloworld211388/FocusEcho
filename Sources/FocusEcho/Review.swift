@@ -184,7 +184,11 @@ struct Coach {
         let limit: Int
         switch kind {
         case .lookup:
-            task = "根据用户当前问题选择最有帮助的原文段号（段1、段2等，不是 #证据号）。只输出 JSON 整数数组，最多三段，如 [1,3]。摘要已经足够时输出 []。"
+            task = """
+            只输出一种合法 JSON。若已有复盘、本人更正或摘要足够，直接给 180 字内的回答 {"answer":"回答"}。
+            需要核实细节时优先返回 {"evidence":[12,36]}，每个 #证据号 调取前后各 5 条，最多三处。
+            只知道大致时段或确需连续原文时返回段号数组如 [1,3]，最多三段。窗口索引只用于定位，不能据此推断行为。
+            """
             limit = 900
         case .reading:
             task = growth ? """
@@ -266,8 +270,11 @@ struct Coach {
             return try reply.text()
         }
         let budget = ReaderLoop.budget(for: service)
-        if kind == .chat, let notes, !notes.isEmpty {
-            return try await ReaderLoop.followUp(material, notes: notes, maxBytes: budget, submit: submit)
+        if kind == .chat {
+            let directory = notes.flatMap { $0.isEmpty ? nil : $0 } ?? ReaderLoop.localIndex(material)
+            if !directory.isEmpty {
+                return try await ReaderLoop.followUp(material, notes: directory, maxBytes: budget, submit: submit)
+            }
         }
         return try await ReaderLoop.run(material, kind: kind, images: images, maxBytes: budget, submit: submit)
     }
