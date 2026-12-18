@@ -3,10 +3,19 @@ import Foundation
 struct ReadingLine {
     let text: String
     let evidence: Set<Int>
+    let screen: ScreenLine?
+
+    init(_ moment: Moment, id: Int) {
+        let line = ScreenLine(moment, id: id)
+        text = line.text
+        evidence = [id]
+        screen = line
+    }
 
     init(_ text: String, evidence: Set<Int> = []) {
         self.text = text
         self.evidence = evidence
+        screen = nil
     }
 
     // A long plan, pasted chat message or rule can exceed one entire request.
@@ -48,8 +57,15 @@ struct ReadingResult {
 enum ReaderLoop {
     // Bound the material in UTF-8 bytes independently of the provider's tokenizer.
     // Instructions, the response schema and output tokens are additional overhead.
-    static let initialBudget = 48_000
+    static let initialBudget = 160_000
     private static let minimum = 1_500
+
+    // The configured price threshold is in tokens. Use a conservative byte cap
+    // with room for instructions. Never go below the old batch size on price alone.
+    static func budget(for service: AIService) -> Int {
+        guard let threshold = service.longContext?.threshold, threshold > 0 else { return initialBudget }
+        return min(initialBudget, max(48_000, threshold - 4_096))
+    }
 
     private static func cited(_ text: String, in rows: [ReadingLine]) -> Set<Int> {
         let allowed = Set(rows.flatMap(\.evidence))
@@ -59,13 +75,13 @@ enum ReaderLoop {
 
     // The model can select at most three existing ranges from this session.
     // A response never supplies a file path, a command, or another session ID.
-    static func followUp(_ material: ReadingMaterial, notes: [ReadingNote],
+    static func followUp(_ material: ReadingMaterial, notes: [ReadingNote], maxBytes: Int = initialBudget,
                          submit: (Charge.Kind, String, [VisualHint]) async throws -> String) async throws -> ReadingResult {
         var index = ReadingMaterial(header: material.header, rows: material.rows.filter { $0.evidence.isEmpty })
         for (i, note) in notes.enumerated() {
             index.rows.append(ReadingLine("段\(i + 1)（#\(note.from) 至 #\(note.through)）\(note.text)"))
         }
-        let plan = try await run(index, kind: .lookup, submit: submit)
+        let plan = try await run(index, kind: .lookup, maxBytes: maxBytes, submit: submit)
         let ids = (try? JSONDecoder().decode([Int].self, from: Data(plan.answer.utf8))) ?? []
         var ranges: [ClosedRange<Int>] = []
         for id in ids where id > 0 && id <= notes.count {
@@ -83,13 +99,14 @@ enum ReaderLoop {
                 row.evidence.contains { id in ranges.contains { $0.contains(id) } }
             }
         }
-        return try await run(index, kind: .chat, submit: submit)
+        return try await run(index, kind: .chat, maxBytes: maxBytes, submit: submit)
     }
 
     static func run(_ material: ReadingMaterial, kind: Charge.Kind, images: [VisualHint] = [],
+                    maxBytes: Int = initialBudget,
                     submit: (Charge.Kind, String, [VisualHint]) async throws -> String) async throws -> ReadingResult {
         var input = material
-        var budget = initialBudget
+        var budget = min(initialBudget, max(minimum, maxBytes))
         var visuals = images
         var levels = 0
         var notes: [ReadingNote] = []
@@ -103,16 +120,18 @@ enum ReaderLoop {
                 input.header = ""
             }
             let size = input.header.utf8.count + input.rows.reduce(0) { $0 + 1 + $1.text.utf8.count }
-            if size <= budget {
+            let repeated = ReadingBatch.repetitions(input.rows)
+            let direct = ReadingBatch(header: input.header, rows: input.rows, start: 0, budget: budget, repeated: repeated)
+            if direct.end == input.rows.count {
                 do {
                     let mode: Charge.Kind = kind == .visual && visuals.isEmpty ? .review : kind
-                    let answer = try await submit(mode, input.text, visuals)
+                    let answer = try await submit(mode, direct.text, visuals)
                     return ReadingResult(notes: notes, answer: answer, evidence: Set(input.rows.flatMap(\.evidence)),
                                          skippedImages: !images.isEmpty && visuals.isEmpty)
                 } catch CoachError.context {
                     if !visuals.isEmpty { visuals = []; continue }
                     // Force the next attempt to do less work, even for short inputs.
-                    budget = min(budget / 2, size / 2)
+                    budget = min(budget / 2, direct.text.utf8.count / 2)
                     guard budget >= minimum else { throw CoachError.context }
                     continue
                 }
@@ -121,34 +140,42 @@ enum ReaderLoop {
             levels += 1
             var reduced: [ReadingLine] = []
             var rows = input.rows
+            // A handful of past summaries can go straight to the final review.
+            // Never send them to a dedicated reading call or mix them into screen notes.
+            if collecting && levels == 1 {
+                let past = rows.prefix { $0.evidence.isEmpty }
+                if past.count < rows.count && past.reduce(0, { $0 + $1.text.utf8.count + 1 }) <= budget / 4 {
+                    reduced.append(contentsOf: past)
+                    rows.removeFirst(past.count)
+                }
+            }
             var cursor = 0
             while cursor < rows.count {
                 try Task.checkCancellation()
                 let room = budget - input.header.utf8.count - 1
-                if rows[cursor].text.utf8.count > room {
-                    let pieces = rows[cursor].split(at: room)
-                    rows.replaceSubrange(cursor...cursor, with: pieces)
+                let batch = ReadingBatch(header: input.header, rows: rows, start: cursor, budget: budget,
+                                         repeated: repeated, separateHistory: collecting && levels == 1)
+                let end = batch.end
+                if end == cursor {
+                    // A single too-large row loses its optional shorthand before splitting.
+                    let row = rows[cursor]
+                    let plain = ReadingLine(row.text, evidence: row.evidence)
+                    rows.replaceSubrange(cursor...cursor, with: plain.split(at: room))
+                    continue
                 }
-                var end = cursor, bytes = input.header.utf8.count
-                while end < rows.count && bytes + 1 + rows[end].text.utf8.count <= budget {
-                    // Keep historical memories out of reusable screen notes.
-                    if collecting && levels == 1 && rows[end].evidence.isEmpty != rows[cursor].evidence.isEmpty { break }
-                    bytes += 1 + rows[end].text.utf8.count
-                    end += 1
-                }
-                let batch = ReadingMaterial(header: input.header, rows: Array(rows[cursor..<end]))
+                let batchRows = Array(rows[cursor..<end])
                 do {
                     let summary = try await submit(.reading, batch.text, [])
                     let clean = Privacy.clean(summary)
-                    if collecting && levels == 1, let first = batch.rows.first?.evidence.min(),
-                       let last = batch.rows.last?.evidence.max() {
+                    if collecting && levels == 1, let first = batchRows.first?.evidence.min(),
+                       let last = batchRows.last?.evidence.max() {
                         notes.append(ReadingNote(from: first, through: last, text: clean))
                     }
-                    reduced.append(ReadingLine(clean, evidence: cited(clean, in: batch.rows)))
+                    reduced.append(ReadingLine(clean, evidence: cited(clean, in: batchRows)))
                     cursor = end
                 } catch CoachError.context {
                     // Retry only the rejected slice. Preserve successful reductions.
-                    budget = min(budget / 2, bytes - 1)
+                    budget = min(budget / 2, batch.text.utf8.count - 1)
                     guard budget >= minimum else { throw CoachError.context }
                     if input.header.utf8.count > budget / 2 {
                         rows.insert(ReadingLine(input.header), at: cursor)

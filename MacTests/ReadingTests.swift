@@ -62,7 +62,7 @@ import Testing
 @Test func followUpCanReopenSelectedOriginalPagesWithoutSendingAllOfThem() async throws {
     let rows = (1...100).map { ReadingLine("#\($0) 数据\($0) " + String(repeating: "文", count: 300), evidence: [$0]) }
     let work = ReadingMaterial(header: "复盘", rows: [ReadingLine("以往的项目")] + rows)
-    let review = try await ReaderLoop.run(work, kind: .review) { _, _, _ in "阶段结论" }
+    let review = try await ReaderLoop.run(work, kind: .review, maxBytes: 48_000) { _, _, _ in "阶段结论" }
     #expect(review.notes.count == 2)
     #expect(review.notes.first?.from == 1 && review.notes.last?.through == 100)
     let question = ReadingMaterial(header: "最后一条有什么变化", rows: rows + [ReadingLine("本人更正")])
@@ -122,11 +122,80 @@ import Testing
 @Test func recoveryReusesSuccessfulBatchesWhenLaterSliceFails() async throws {
     let rows = (1...300).map { ReadingLine("行\($0) " + String(repeating: "文", count: 110)) }
     var first = 0, attempts = 0, rejected = false
-    _ = try await ReaderLoop.run(ReadingMaterial(header: "问题", rows: rows), kind: .growth) { _, text, _ in
+    _ = try await ReaderLoop.run(ReadingMaterial(header: "问题", rows: rows), kind: .growth, maxBytes: 48_000) { _, text, _ in
         attempts += 1
         if text.contains("行1 ") { first += 1 }
         if attempts == 2 { rejected = true; throw CoachError.context }
         return "一段摘要"
     }
     #expect(first == 1 && rejected && attempts > 3)
+}
+
+@Test func hourWithRepeatingUIUsesOneCompactRequestWithAllCitations() async throws {
+    let s = Session(goal: "验证导出", minutes: 60, rules: [])
+    let line = String(repeating: "固定的导航工具栏", count: 5)
+    let moments = (1...520).map { i in
+        Moment(second: i * 6, app: "IDE", window: "导出窗口标题", excerpt: "\(line) · 进度 \(i) · password: abcde", source: "OCR")
+    }
+    let material = try Coach.material(s, history: [], chat: false, moments: moments)
+    var requests = [String]()
+    let result = try await ReaderLoop.run(material, kind: .review) { _, text, _ in
+        requests.append(text)
+        return "已读 #1"
+    }
+    #expect(requests.count == 1)
+    #expect(result.evidence.count == 520)
+    let text = requests.joined()
+    #expect(text.utf8.count < 48_000)
+    #expect(!text.contains("abcde"))
+    #expect(text.contains("进度 520") && text.contains("进度 217"))
+    #expect(text.components(separatedBy: "导出窗口标题").count == 2)
+}
+
+@Test func longSessionCarriesHistoryOnlyIntoFinalReview() async throws {
+    let rows = [ReadingLine("以往专注 以前的记忆")] + (1...600).map { i in
+        ReadingLine("#\(i) " + String(repeating: "证", count: 155), evidence: [i])
+    }
+    var passes = 0, leaks = 0, sawHistory = false
+    let result = try await ReaderLoop.run(ReadingMaterial(header: "目标", rows: rows), kind: .review) { kind, text, _ in
+        if kind == .reading {
+            passes += 1
+            if text.contains("以前的记忆") { leaks += 1 }
+            return "进展 #1"
+        }
+        sawHistory = text.contains("以前的记忆")
+        return "完成"
+    }
+    #expect(sawHistory && leaks == 0)
+    #expect(passes <= 3 && result.notes.count == passes)
+    #expect(result.notes.first?.from == 1 && result.notes.last?.through == 600)
+}
+
+@Test func repeatedScreenMetadataIsDefinedInEveryAcceptedSliceAfterFallback() async throws {
+    let session = Session(goal: "复查", minutes: 30, rules: [])
+    let common = "通用的检查步骤以及执行方式"
+    let moments = (1...420).map { i in
+        Moment(second: i, app: "浏览器", window: "复查窗口", excerpt: "\(common) · 单独改动\(i)", source: "OCR")
+    }
+    let material = try Coach.material(session, history: [], chat: false, moments: moments)
+    var seen: [Int] = []
+    var accepted = 0
+    _ = try await ReaderLoop.run(material, kind: .review) { step, text, _ in
+        if text.utf8.count > 4600 { throw CoachError.context }
+        if step == .reading {
+            accepted += 1
+            #expect(text.contains(common) && text.contains("复查窗口"))
+            seen += text.split(separator: "\n").compactMap { line in
+                line.hasPrefix("#") ? Int(line.dropFirst().prefix(while: \.isNumber)) : nil
+            }
+        }
+        return "完成"
+    }
+    #expect(accepted > 1 && seen == Array(1...420))
+}
+
+@Test func longContextPricingCapsTheInitialMaterial() {
+    let service = AIService(longContext: LongContext(threshold: 64_000, rates: Rates(input: 12, output: 30)))
+    #expect(ReaderLoop.budget(for: service) < 64_000)
+    #expect(ReaderLoop.budget(for: AIService()) > 100_000)
 }
