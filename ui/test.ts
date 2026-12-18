@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { endpoint, priceDraft, rates, matches } from './src/forms'
+import { call, chartLabel, clock, duration, navigate } from './src/host'
+
+test('host receives the same actions over WebKit and a desktop port', async () => {
+  const port = { postMessage: async (message: unknown) => message }
+  for (const bridge of [{ webkit: { messageHandlers: { focusEcho: port } } }, { focusEchoHost: port }]) {
+    globalThis.window = bridge
+    assert.deepEqual(await navigate('工作记录', 'session'), {
+      action: 'navigate',
+      page: '工作记录',
+      id: 'session',
+    })
+    assert.deepEqual(await call('start', { minutes: '37' }), { action: 'start', minutes: '37' })
+  }
+  globalThis.window = {}
+  await assert.rejects(call('ready'), /无法连接/)
+})
+
+test('timer keeps total minutes and pads seconds', () => {
+  assert.equal(clock(3600), '60:00')
+  assert.equal(clock(29 * 60 + 1), '29:01')
+  assert.equal(clock(0), '00:00')
+})
+
+test('endpoint preview accepts base and full URLs and rejects unsafe or incompatible targets', () => {
+  const base = { api: 'Responses', address: 'https://example.org' }
+  assert.equal(endpoint(base), 'https://example.org/v1/responses')
+  assert.equal(
+    endpoint({ ...base, address: 'http://localhost:4321/api/responses/' }),
+    'http://localhost:4321/api/responses',
+  )
+  for (const address of [
+    'http://example.org',
+    'https://example.org/v1/chat/completions',
+    'https://example.org?key=abc',
+    'https://example.org/#fragment',
+  ]) {
+    assert.equal(endpoint({ ...base, address }), '')
+  }
+})
+
+test('prices preserve explicit zeroes, optional rates and separate write periods', () => {
+  const draft = priceDraft({ input: 1.25, output: 0, shortWrite: 2, longWrite: 3 })
+  assert.deepEqual(rates(draft), { input: 1.25, output: 0, cached: undefined, shortWrite: 2, longWrite: 3 })
+  assert.deepEqual(rates({ ...draft, split: false, write: '0' }), {
+    input: 1.25,
+    output: 0,
+    cached: undefined,
+    write: 0,
+  })
+  for (const input of ['', '-2', '7abcd', '1,23.4', 'NaN', '0.0.9']) {
+    assert.throws(() => rates({ ...draft, input }))
+  }
+})
+
+test('application search matches localized name, filename or bundle ID', () => {
+  const app = { name: '邮件', bundle: 'com.example.Mail', filename: 'Client.app' }
+  for (const q of ['邮', 'EXAMPLE', 'client', ' mail ']) assert.equal(matches(app, q), true)
+  assert.equal(matches(app, 'unrelated'), false)
+})
+
+test('day labels and timeline agree for partial minutes', () => {
+  assert.equal(chartLabel(0), '')
+  assert.equal(chartLabel(59), '59 秒')
+  assert.equal(chartLabel(60), '1 分')
+  assert.equal(chartLabel(299), '4 分')
+  assert.equal(duration(299), '4 分钟')
+  assert.equal(chartLabel(3601), '60 分')
+})

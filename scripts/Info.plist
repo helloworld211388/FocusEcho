@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key><string>FocusEcho</string>
+    <key>CFBundleDisplayName</key><string>FocusEcho</string>
+    <key>CFBundleExecutable</key><string>FocusEcho</string>
+    <key>CFBundleIdentifier</key><string>app.shike.focus</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
+    <key>CFBundleShortVersionString</key><string>1.0.0</string>
+    <key>CFBundleVersion</key><string>2</string>
+    <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
+    <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSPrincipalClass</key><string>NSApplication</string>
+    <key>NSScreenCaptureUsageDescription</key><string>仅在专注期间读取前台窗口，在本机识别文字，不保存截图。</string>
+    <key>NSAccessibilityUsageDescription</key><string>辅助读取前台窗口标题和可见文字，补充屏幕识别。</string>
+</dict>
+</plist>

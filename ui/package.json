@@ -1,0 +1,22 @@
+{
+  "name": "focusecho-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "tsc --noEmit && esbuild src/main.tsx --bundle --minify --target=safari17,chrome120 --outdir=../.build/ui --legal-comments=linked && node -e \"require('node:fs').copyFileSync('src/index.html','../.build/ui/index.html')\"",
+    "test": "esbuild test.ts --bundle --platform=node --outfile=../.build/ui-tests.cjs && node --test ../.build/ui-tests.cjs"
+  },
+  "dependencies": {
+    "@mantine/core": "7.17.8",
+    "@mantine/hooks": "7.17.8",
+    "lucide-react": "0.468.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "18.3.18",
+    "@types/react-dom": "18.3.5",
+    "esbuild": "0.25.12",
+    "typescript": "5.8.3"
+  }
+}

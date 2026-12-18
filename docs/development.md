@@ -1,0 +1,50 @@
+# 从源码构建 FocusEcho
+
+[返回首页](../README.md)
+
+## 本机安装
+
+需要 macOS 14 或更高版本。源码构建需要支持 Swift 6 的 Apple 命令行工具或 Xcode、Node.js（建议 22 或更高）和 npm。首次构建会按锁文件安装界面依赖，应用运行时无需 Node.js 或 Python。同步代码后执行下面的命令。
+
+```bash
+git clone https://github.com/helloworld211388/FocusEcho.git
+cd FocusEcho
+./scripts/install.sh
+open "$HOME/Applications/FocusEcho.app"
+```
+
+更新时先退出 FocusEcho。脚本默认安装到当前用户的「应用程序」目录，使用本地临时签名。根据 [Apple 的签名说明](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements)，这种签名只对应特定构建。长期开发建议通过环境变量 `SIGN_IDENTITY` 固定使用同一有效的 Apple 代码签名身份。
+
+## 桌面界面
+
+`ui/src` 是 React、TypeScript 和 [Mantine](https://mantine.dev/getting-started/) 编写的共享界面。计时、工作记录、复盘、原则、勋章、服务及费用页面随应用打包，在本机离线加载。页面不直接请求任何外部服务。macOS 使用 AppKit 和 WKWebView，`Sources/FocusEcho/DesktopUI.swift` 将页面操作交给 Swift 的 `Workspace`，读取已有密钥、网络请求、读屏和磁盘写入均在原生端完成。
+
+`ui/src/host.ts` 定义界面所需的数据。宿主提供 `postMessage({ action, ...参数 })` 并返回 Promise，首次收到 `ready` 返回完整状态，之后调用 `window.focusEchoUpdate(state)` 推送更新。日期用 Unix 毫秒表示。macOS 使用 WebKit 消息处理器，其他宿主可以注入 `window.focusEchoHost`。返回状态中不包含密钥。当前只提供 macOS 安装包，Windows 需要实现宿主接口并接入计时、采集、存储、复盘和系统操作。
+
+## 开发与验证
+
+```bash
+(cd ui && npm ci --ignore-scripts && npm test && npm run build)
+./scripts/test.sh
+./scripts/test-install.sh
+swift build
+```
+
+界面测试覆盖宿主消息、时长、服务地址、价格和应用搜索。Swift 测试使用临时目录、模拟时间和替代的到时动作，无需密钥，不会调用 AI 或锁屏。命令行工具安装不完整时，测试脚本会显式加载随工具链提供的 Swift Testing 插件。
+
+`CONFIGURATION=debug ./scripts/install.sh` 会安装「FocusEcho Preview」并单独申请权限。打包测试会检查预览版与正式版的签名标识和安装路径，不会启动任何一个版本。
+
+## 生成磁盘映像
+
+发布包由本机架构决定。正式发布前请在目标架构执行测试。下面的步骤额外需要 Python 3 和 dmgbuild，普通用户下载 DMG 后无需安装这两项工具。
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install 'dmgbuild==2.0.0'
+PATH="$PWD/.venv/bin:$PATH" ./scripts/dmg.sh
+(cd dist && shasum -a 256 -c *.dmg.sha256)
+```
+
+脚本在临时目录构建正式版，签名前移除调试符号，检查可执行文件架构与应用标识，生成带有「应用程序」快捷方式的 DMG，最后校验磁盘映像并输出 SHA-256 文件。生成物保存在 `dist/` 下。该脚本不会执行 Apple 公证，也不会发布到网络。
+
+应用标识 `app.shike.focus` 和本机数据目录 `~/Library/Application Support/Shike/` 保持稳定。调试版有单独的应用标识，但默认共享上述数据目录。请使用临时数据运行自动化测试，避免在调试时改动真实记录。
