@@ -95,6 +95,18 @@ export function Settings({ s }: { s: Snapshot }) {
             onChange={(e) => setting('record', e.currentTarget.checked)}
           />
         </div>
+        <div className="bar perm">
+          <span><Monitor size={16} />多显示器感知</span>
+          <Switch
+            aria-label="多显示器感知"
+            disabled={!a.record}
+            checked={a.multiDisplay ?? false}
+            onChange={(e) => setting('multiDisplay', e.currentTarget.checked)}
+          />
+        </div>
+        <p className="hint">
+          额外识别其他屏幕最前方窗口的文字，沿用排除项。旁屏文字会参与 AI 复盘，旁屏截图不会发送。
+        </p>
         <div className="bar priv">
           <div className="tile">
             <ShieldCheck size={19} />

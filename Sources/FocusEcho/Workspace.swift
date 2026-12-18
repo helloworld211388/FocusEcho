@@ -19,7 +19,8 @@ final class Workspace: ObservableObject {
         didSet {
             guard ready else { return }
             persist { try archive.save(settings, as: "settings.json") }
-            if oldValue.record != settings.record || oldValue.exclusions != settings.exclusions ||
+            if oldValue.record != settings.record || oldValue.multiDisplay != settings.multiDisplay ||
+                oldValue.exclusions != settings.exclusions ||
                 oldValue.activeService?.endpoint != settings.activeService?.endpoint ||
                 oldValue.activeService?.id != settings.activeService?.id {
                 includeVisuals = false
@@ -141,14 +142,15 @@ final class Workspace: ObservableObject {
         lastPID = front.pid
         let second = work.timer.seconds - left
         let needsImage = includeVisuals && settings.canReview && second - (visuals.hints.last?.second ?? -30) >= 30
-        sampleTask = Task { [weak self, reader] in
+        sampleTask = Task { [weak self, reader, settings] in
             let reading = await reader.sample(front, second: second, hints: ([work.goal] + work.rules).joined(separator: " "),
-                                              includeVisual: needsImage)
+                                              includeVisual: needsImage, settings: settings)
             guard !Task.isCancelled, let self, self.active?.id == work.id else { return }
             self.sampleTask = nil
+            guard NSWorkspace.shared.frontmostApplication?.processIdentifier == front.pid else { return }
             self.status = reading.status
             if self.includeVisuals, let visual = reading.visual { self.visuals.add(visual) }
-            if let moment = reading.moment { self.active?.timeline.append(moment) }
+            for moment in reading.moments { self.active?.timeline.append(moment) }
         }
     }
 

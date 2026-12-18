@@ -31,14 +31,19 @@ struct Moment: Codable, Identifiable {
     let window: String
     let excerpt: String
     let source: String
+    let display: String?
+    let ambient: Bool?
 
-    init(second: Int, app: String, window: String, excerpt: String, source: String) {
+    init(second: Int, app: String, window: String, excerpt: String, source: String,
+         display: String? = nil, ambient: Bool = false) {
         id = UUID()
         self.second = second
         self.app = Privacy.clean(app)
         self.window = String(Privacy.clean(window).prefix(110))
         self.excerpt = String(Privacy.clean(excerpt).prefix(330))
         self.source = source
+        self.display = display
+        self.ambient = ambient ? true : nil
     }
 }
 
@@ -50,15 +55,20 @@ struct Timeline: Codable {
     // Older timelines were thinned. Their historical switch counts are unknowable.
     private(set) var switches: Int?
     private(set) var archivedCount: Int?
+    private var lastFocusedApp: String?
     var count: Int { (archivedCount ?? 0) + entries.count }
 
     mutating func append(_ moment: Moment) {
         readings += 1
         if !moment.excerpt.isEmpty { textReadings += 1 }
-        if let last = entries.last, last.app == moment.app, last.window == moment.window,
+        let previous = entries.last { $0.ambient == moment.ambient && (moment.ambient != true || $0.display == moment.display) }
+        if let last = previous, last.app == moment.app, last.window == moment.window, last.display == moment.display,
            moment.excerpt == last.excerpt || moment.excerpt.isEmpty { return }
         if readings == 1 { switches = 0 }
-        if let last = entries.last, last.app != moment.app { switches? += 1 }
+        if moment.ambient != true {
+            if let prior = lastFocusedApp ?? previous?.app, prior != moment.app { switches? += 1 }
+            lastFocusedApp = moment.app
+        }
         entries.append(moment)
     }
 

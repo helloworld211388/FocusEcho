@@ -25,6 +25,7 @@ struct Settings: Codable {
     var rules: [String] = []
     var finish: FinishAction = .lock
     var record = true
+    var multiDisplay: Bool?
     var online = true
     var useHistory = true
     var customServices: [AIService]?

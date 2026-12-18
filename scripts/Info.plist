@@ -14,7 +14,7 @@
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSPrincipalClass</key><string>NSApplication</string>
-    <key>NSScreenCaptureUsageDescription</key><string>仅在专注期间读取前台窗口，在本机识别文字，不保存截图。</string>
+    <key>NSScreenCaptureUsageDescription</key><string>仅在专注期间读取前台窗口，开启多屏后也会读取其他屏幕上的最前窗口。本机识别文字，不保存截图。</string>
     <key>NSAccessibilityUsageDescription</key><string>辅助读取前台窗口标题和可见文字，补充屏幕识别。</string>
 </dict>
 </plist>

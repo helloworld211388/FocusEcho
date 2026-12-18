@@ -374,7 +374,7 @@ function Moments({ work, pageSize }: { work: Work; pageSize: number }) {
       {entries.map((e, i) => (
         <div key={e.id} className="entry">
           <b>
-            #{offset + i + 1}　+{clock(e.second)}　{e.app}
+            #{offset + i + 1}　+{clock(e.second)}　{e.display && (e.display + (e.ambient ? ' · 旁屏　' : ' · 前台　'))}{e.app}
           </b>
           　{e.window}　{e.source}
           <p>{e.excerpt}</p>

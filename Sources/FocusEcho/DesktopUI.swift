@@ -190,6 +190,7 @@ final class DesktopUI: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDe
         case "setting":
             switch str("key") {
             case "record": model.settings.record = flag("value")
+            case "multiDisplay": model.settings.multiDisplay = flag("value")
             case "useHistory": model.settings.useHistory = flag("value")
             case "online": model.settings.online = flag("value")
             case "finish": if let value = FinishAction(rawValue: str("value")) { model.settings.finish = value }

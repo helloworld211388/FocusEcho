@@ -40,6 +40,7 @@ export interface Preferences {
   online: boolean
   finish: string
   record: boolean
+  multiDisplay?: boolean
   rules: string[]
   useHistory: boolean
   customServices?: Service[]
@@ -58,7 +59,16 @@ export interface Work {
   timeline: {
     archivedCount?: number
     textReadings: number
-    entries: { id: string; second: number; app: string; window: string; source: string; excerpt: string }[]
+    entries: {
+      id: string
+      second: number
+      app: string
+      window: string
+      source: string
+      excerpt: string
+      display?: string
+      ambient?: boolean
+    }[]
   }
   chat: { id: string; user: boolean; text: string }[]
 }

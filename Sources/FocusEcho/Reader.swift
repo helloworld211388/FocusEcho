@@ -29,7 +29,7 @@ private struct AccessibleText {
     var lines: [String] = []
     var secure = false
 
-    init(pid: pid_t) {
+    init(pid: pid_t, readLines: Bool = true) {
         guard AXIsProcessTrusted() else { return }
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.25)
@@ -50,7 +50,7 @@ private struct AccessibleText {
             secure = true
             return
         }
-        guard let value = get(focus, kAXVisibleCharacterRangeAttribute),
+        guard readLines, let value = get(focus, kAXVisibleCharacterRangeAttribute),
               CFGetTypeID(value) == AXValueGetTypeID() else { return }
         var range = CFRange()
         guard AXValueGetValue(value as! AXValue, .cfRange, &range), range.location >= 0, range.length > 0 else { return }
@@ -134,16 +134,20 @@ struct VisualBuffer {
 }
 
 struct Reading {
-    let moment: Moment?
+    var moments: [Moment] = []
     let status: String
     var visual: VisualHint?
 }
 
+private struct ScreenReader {
+    var gate = ChangeGate()
+    var delta = TextDelta()
+    var lastOCR: [String] = []
+}
+
 actor Reader {
-    private var gate = ChangeGate()
-    private var delta = TextDelta()
-    private var lastOCR: [String] = []
-    private var lastKey = ""
+    private var states: [CGDirectDisplayID: ScreenReader] = [:]
+    private var fallback = TextDelta()
 
     private func snapshot(_ window: SCWindow) async throws -> CGImage {
         let filter = SCContentFilter(desktopIndependentWindow: window)
@@ -157,51 +161,96 @@ actor Reader {
         return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
     }
 
-    func sample(_ front: FrontWindow, second: Int, hints: String, includeVisual: Bool) async -> Reading {
+    @MainActor private static func companion(_ pid: pid_t, settings: Settings) -> String? {
+        guard pid != ProcessInfo.processInfo.processIdentifier,
+              let app = NSRunningApplication(processIdentifier: pid), app.activationPolicy == .regular,
+              let name = app.localizedName,
+              !settings.excludes(name, bundle: app.bundleIdentifier ?? "", url: app.bundleURL ?? app.executableURL)
+        else { return nil }
+        return name
+    }
+
+    private func read(_ window: SCWindow, target: CaptureTarget, app: String, title: String,
+                      lines: [String], second: Int, hints: String, multi: Bool, visual: Bool) async throws -> Reading {
+        let screen = target.screen
+        let key = "\(window.windowID):\(target.ambient):\(title)"
+        var state = states[screen.id] ?? ScreenReader()
+        try Task.checkCancellation()
+        var image = try await snapshot(window)
+        try Task.checkCancellation()
+        // A companion window can be partly offscreen or straddle two displays.
+        if target.ambient && !screen.frame.contains(window.frame) {
+            let visible = screen.frame.intersection(window.frame)
+            let region = visible.offsetBy(dx: -window.frame.minX, dy: -window.frame.minY).applying(
+                CGAffineTransform(scaleX: CGFloat(image.width) / window.frame.width,
+                                  y: CGFloat(image.height) / window.frame.height))
+            guard !visible.isNull, let part = image.cropping(to: region) else { return Reading(status: "") }
+            image = part
+        }
+        var photo: VisualHint?
+        if state.gate.wantsOCR(LocalVision.thumbnail(image), window: key, second: second) {
+            state.lastOCR = try LocalVision.read(image)
+            if visual && !target.ambient { photo = VisualHint.make(image, second: second) }
+        }
+        let sources = [lines.isEmpty ? nil : "AX", state.lastOCR.isEmpty ? nil : "OCR"].compactMap { $0 }
+        let source = sources.isEmpty ? (title.isEmpty ? "应用" : "标题") : sources.joined(separator: " + ")
+        let text = state.delta.excerpt(lines + state.lastOCR, in: key, hints: hints)
+        states[screen.id] = state
+        let event = Moment(second: second, app: app, window: title, excerpt: text, source: source,
+                           display: multi ? target.display : nil, ambient: target.ambient)
+        let status = sources.isEmpty ? "窗口暂未识别到文字" : "本机识别中"
+        return Reading(moments: target.ambient && text.isEmpty ? [] : [event],
+                       status: "\(app) · \(source) · \(status)", visual: photo)
+    }
+
+    func sample(_ front: FrontWindow, second: Int, hints: String, includeVisual: Bool, settings: Settings) async -> Reading {
         let ax = AccessibleText(pid: front.pid)
-        let skipped = Reading(moment: nil, status: "已跳过私密窗口")
+        let skipped = Reading(status: "已跳过私密窗口")
         guard !ax.secure, !Privacy.isPrivate(ax.title) else { return skipped }
+        let multi = settings.multiDisplay == true
         var title = ax.title
         var status = "未授权屏幕录制"
-        var ocr: [String] = []
-        var visual: VisualHint?
         if CGPreflightScreenCaptureAccess() {
             do {
                 let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-                let windows = content.windows.filter {
-                    $0.owningApplication?.processID == front.pid && $0.windowLayer == 0 &&
-                    $0.frame.width >= 100 && $0.frame.height >= 70
-                }
-                // CGWindowList is ordered front to back. Do not use the largest window
-                // or main display, both can belong to a different task.
-                let order = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
-                    as? [[String: Any]] ?? []
-                let ids = order.compactMap { $0[kCGWindowNumber as String] as? CGWindowID }
-                if let window = ids.lazy.compactMap({ id in windows.first { $0.windowID == id } }).first {
+                let screens = CaptureScreen.current(content.displays.map(\.displayID))
+                let targets = CaptureTarget.select(screens: screens, stack: WindowLayer.ordered(), front: front.pid, multi: multi)
+                states = states.filter { id, _ in targets.contains { $0.screen.id == id } }
+                let windows = content.windows.filter { $0.windowLayer == 0 && $0.frame.width >= 100 && $0.frame.height >= 70 }
+                if let focus = targets.first,
+                   let window = windows.first(where: { $0.windowID == focus.id && $0.owningApplication?.processID == front.pid }) {
                     guard !Privacy.isPrivate(window.title ?? "") else { return skipped }
                     if title.isEmpty { title = window.title ?? "" }
-                    try Task.checkCancellation()
-                    let image = try await snapshot(window)
-                    try Task.checkCancellation()
-                    let key = "\(window.windowID):\(title)"
-                    if gate.wantsOCR(LocalVision.thumbnail(image), window: key, second: second) {
-                        lastOCR = try LocalVision.read(image)
-                        lastKey = key
-                        if includeVisual { visual = VisualHint.make(image, second: second) }
+                    var reading = try await read(window, target: focus, app: front.app, title: title, lines: ax.lines,
+                                                 second: second, hints: hints, multi: multi, visual: includeVisual)
+                    var count = 1
+                    for target in targets.dropFirst() {
+                        try Task.checkCancellation()
+                        guard let other = windows.first(where: { $0.windowID == target.id }),
+                              let pid = other.owningApplication?.processID,
+                              let name = await Self.companion(pid, settings: settings),
+                              !Privacy.isPrivate(other.title ?? "") else { continue }
+                        let check = AccessibleText(pid: pid, readLines: false)
+                        guard !check.secure, !Privacy.isPrivate(check.title) else { continue }
+                        // Never attribute the focused AX text or the optional visual to another screen.
+                        if let extra = try? await read(other, target: target, app: name, title: other.title ?? "",
+                                                       lines: [], second: second, hints: hints, multi: multi, visual: false) {
+                            reading.moments += extra.moments
+                            count += 1
+                        }
                     }
-                    if lastKey == key { ocr = lastOCR }
-                    status = ocr.isEmpty ? "窗口暂未识别到文字" : "本机识别中"
-                } else { status = "等待可读取的前台窗口" }
+                    let prefix = multi ? "\(focus.display)前台 · 已读 \(count)/\(screens.count) 屏 · " : ""
+                    return Reading(moments: reading.moments, status: prefix + reading.status, visual: reading.visual)
+                }
+                status = "等待可读取的前台窗口"
             } catch {
                 status = "读取受限，将自动重试"
-                lastOCR = []
-                gate = ChangeGate()
+                states.removeAll()
             }
         }
-        let sources = [ax.lines.isEmpty ? nil : "AX", ocr.isEmpty ? nil : "OCR"].compactMap { $0 }
-        let source = sources.isEmpty ? (title.isEmpty ? "应用" : "标题") : sources.joined(separator: " + ")
-        let excerpt = delta.excerpt(ax.lines + ocr, in: "\(front.pid) \(title)", hints: hints)
-        return Reading(moment: Moment(second: second, app: front.app, window: title, excerpt: excerpt, source: source),
-                       status: "\(front.app) · \(source) · \(status)", visual: visual)
+        let source = ax.lines.isEmpty ? (title.isEmpty ? "应用" : "标题") : "AX"
+        let excerpt = fallback.excerpt(ax.lines, in: "\(front.pid) \(title)", hints: hints)
+        return Reading(moments: [Moment(second: second, app: front.app, window: title, excerpt: excerpt, source: source)],
+                       status: "\(front.app) · \(source) · \(status)")
     }
 }
