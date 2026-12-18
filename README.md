@@ -104,3 +104,5 @@
 画面变化检测和历史记忆的设计参考了 [MiniSkydive](https://github.com/MiG-NJU/MiniSkydive)。感谢项目作者分享探索过程。
 
 本项目使用 [MIT 许可证](LICENSE)。[第三方组件许可声明](THIRD_PARTY_NOTICES.txt)
+
+友情链接 · [LINUX DO](https://linux.do/)
