@@ -1,3 +1,4 @@
+import { GoalList } from './goals'
 import { useEffect, useRef, useState } from 'react'
 import { Button, Modal, TextInput } from '@mantine/core'
 import { ArrowLeft, ArrowUp, ChevronLeft, ChevronRight, Sparkles, Trash2 } from 'lucide-react'
@@ -212,7 +213,7 @@ function Review({ s }: { s: Snapshot }) {
           <Trash2 size={17} />
         </button>
       </header>
-      <h1>{work.goal}</h1>
+      <GoalList goal={work.goal} history />
       <div className="reflection">
         <div className="bar">
           <strong>

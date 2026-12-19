@@ -83,7 +83,15 @@ struct Session: Codable, Identifiable {
     let id: UUID
     let start: Date
     var end: Date?
+    // Preserve the single-string archive format. One nonempty line is one goal.
     let goal: String
+    var goals: [String] { Self.lines(goal) }
+    var goalSummary: String { goals.joined(separator: " · ") }
+
+    private static func lines(_ text: String) -> [String] {
+        text.split(whereSeparator: \.isNewline).map { String($0).trimmed }.filter { !$0.isEmpty }
+    }
+
     let plan: String
     let rules: [String]
     var timer: Countdown
@@ -97,7 +105,7 @@ struct Session: Codable, Identifiable {
     init(goal: String, plan: String = "", minutes: Int, rules: [String], now: Date = Date()) {
         id = UUID()
         start = now
-        self.goal = goal.trimmed
+        self.goal = Self.lines(goal).joined(separator: "\n")
         self.plan = plan.trimmed
         self.rules = rules
         timer = Countdown(minutes: minutes, now: now)

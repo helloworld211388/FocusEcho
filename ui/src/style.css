@@ -924,3 +924,36 @@ button.monthRow:hover {
   gap: 8px;
   margin-bottom: 18px;
 }
+
+.goalFields,
+.goalList ol {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+}
+.goalFields:has(.goalNumber) .mantine-TextInput-input {
+  height: 41px;
+}
+.goalList ol {
+  margin-top: 12px;
+}
+.goalList li {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.goalNumber {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  min-width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  background: var(--pale);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+}

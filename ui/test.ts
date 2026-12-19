@@ -82,3 +82,10 @@ test('adherence uses only resolved checks', () => {
   assert.equal(adherence({ kept: 0, missed: 0, unknown: 10, name: '习惯' }), '待确认')
   assert.equal(adherence({ kept: 1, missed: 3, unknown: 15, name: '习惯' }), '25%')
 })
+
+import { goalLines } from './src/forms'
+
+test('goals split on newlines only and ignore blank rows', () => {
+  assert.deepEqual(goalLines(' 录视频 \r\n\n 试用产品 \n找书、看书 '), ['录视频', '试用产品', '找书、看书'])
+  assert.deepEqual(goalLines(' \n \r\n'), [])
+})

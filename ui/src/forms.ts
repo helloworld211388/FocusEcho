@@ -51,3 +51,7 @@ export function matches(app: { name: string; bundle: string; filename: string },
   const q = query.toLowerCase().trim()
   return [app.bundle, app.filename, app.name].some((v) => v.toLowerCase().includes(q))
 }
+
+export function goalLines(text: string) {
+  return text.split(/\r\n?|\n/).map((line) => line.trim()).filter(Boolean)
+}

@@ -96,7 +96,7 @@ final class DesktopUI: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDe
         if model.page == .history {
             let fees = Dictionary(grouping: model.charges, by: \.sessionID)
             result["sessions"] = model.sessions.map { work -> Object in
-                ["id": work.id.uuidString, "goal": work.goal, "start": work.start.timeIntervalSince1970 * 1000,
+                ["id": work.id.uuidString, "goal": work.goalSummary, "start": work.start.timeIntervalSince1970 * 1000,
                  "spent": work.spent, "completed": work.completed, "review": String(work.review.prefix(100)),
                  "fee": fees[work.id]?.totalUSD.map { dollars($0) } ?? "", "waiting": model.requests[work.id] != nil]
             }

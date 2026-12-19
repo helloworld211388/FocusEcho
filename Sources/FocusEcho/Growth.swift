@@ -86,7 +86,7 @@ struct GrowthReport: Encodable {
                 return "\(rule) · \(judgment.effective.label)"
             }
             groups[name] = group
-            return Entry(id: work.id, date: stamp, goal: work.goal, spent: work.spent, completed: work.completed,
+            return Entry(id: work.id, date: stamp, goal: work.goalSummary, spent: work.spent, completed: work.completed,
                          summary: String((work.memory.isEmpty ? work.review : work.memory).prefix(240)),
                          judgments: judgments.joined(separator: "，"))
         }

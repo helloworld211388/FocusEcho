@@ -24,7 +24,6 @@ import {
   LockKeyhole,
   Medal,
   Mountain,
-  PencilLine,
   Play,
   Plus,
   Settings2,
@@ -38,6 +37,8 @@ import '@mantine/core/styles.css'
 import './style.css'
 import { call, clock, duration, navigate, Snapshot } from './host'
 import { Settings } from './settings'
+import { GoalEditor, GoalList } from './goals'
+import { goalLines } from './forms'
 import { Growth } from './growth'
 import { History } from './history'
 
@@ -142,7 +143,7 @@ function App() {
 }
 
 // The draft stays local while moving between pages.
-let draft = { goal: '', plan: '', minutes: '60' }
+let draft = { goals: [''], plan: '', minutes: '60' }
 function Focus({ s }: { s: Snapshot }) {
   const [form, setForm] = useState(draft)
   const [custom, setCustom] = useState(![30, 45, 60].includes(Number(form.minutes)))
@@ -155,11 +156,12 @@ function Focus({ s }: { s: Snapshot }) {
   const active = s.active,
     prefs = s.settings,
     minutes = Number(form.minutes)
-  const valid = !!form.goal.trim() && /^\d+$/.test(form.minutes) && minutes >= 1 && minutes <= 480
+  const goals = goalLines(form.goals.join('\n'))
+  const valid = goals.length > 0 && /^\d+$/.test(form.minutes) && minutes >= 1 && minutes <= 480
   async function start() {
     if (!valid) return
-    await call('start', form)
-    update({ goal: '', plan: '', minutes: '60' })
+    await call('start', { goal: goals.join('\n'), plan: form.plan, minutes: form.minutes })
+    update({ goals: [''], plan: '', minutes: '60' })
     showPlan(false)
     setCustom(false)
   }
@@ -186,7 +188,7 @@ function Focus({ s }: { s: Snapshot }) {
       </section>
       {active ? (
         <div className="focusBody">
-          <h2>{active.goal}</h2>
+          <GoalList goal={active.goal} />
           {active.plan && <p className="prose">{active.plan}</p>}
           {active.rules.map((t) => (
             <div key={t} className="rule">
@@ -244,22 +246,12 @@ function Focus({ s }: { s: Snapshot }) {
       ) : (
         <div className="focusBody">
           <div className="goal">
-            <div className="bar">
-              <h2>这次想完成什么？</h2>
-              <button className="link" onClick={() => showPlan(!plan)}>
-                <PencilLine size={15} />
-                {plan ? '收起计划' : form.plan ? '查看计划' : '写个计划'}
-              </button>
-            </div>
-            <TextInput
-              size="md"
-              placeholder="例如，写完论文的实验分析"
-              aria-label="专注目标"
-              value={form.goal}
-              onChange={(e) => update({ goal: e.currentTarget.value })}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.nativeEvent.isComposing) start()
-              }}
+            <GoalEditor
+              items={form.goals}
+              change={(goals) => update({ goals })}
+              start={start}
+              planLabel={plan ? '收起计划' : form.plan ? '查看计划' : '写个计划'}
+              togglePlan={() => showPlan(!plan)}
             />
             {plan && (
               <Textarea
