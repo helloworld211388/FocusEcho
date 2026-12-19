@@ -92,8 +92,8 @@ import Testing
     #expect(calls == [.visual, .review] && result.skippedImages)
 }
 
-@Test func veryLongPlanAndOldChatRemainBoundedAndPrivate() async throws {
-    var session = Session(goal: "检查", plan: String(repeating: "开始前拟定计划", count: 6000) + "计划末尾",
+@Test func veryLongGoalAndOldChatRemainBoundedAndPrivate() async throws {
+    var session = Session(goals: ["检查", String(repeating: "开始前拟定计划", count: 6000) + "计划末尾"],
                           minutes: 60, rules: ["提交前检查"])
     session.chat = [Chat(user: false, text: "password: secretvalue"), Chat(user: true, text: "核对最新改动")]
     let input = try Coach.material(session, history: [], chat: true, moments: [])
@@ -109,7 +109,7 @@ import Testing
 }
 
 @Test func unreferencedEvidenceCannotChangeRulesOrGiveAdvice() {
-    var session = Session(goal: "核查", minutes: 20, rules: ["先测试"])
+    var session = Session(goals: ["核查"], minutes: 20, rules: ["先测试"])
     session.timeline.append(Moment(second: 2, app: "IDE", window: "测试", excerpt: "准备", source: "OCR"))
     session.timeline.append(Moment(second: 4, app: "IDE", window: "测试", excerpt: "通过", source: "OCR"))
     let decision = Reflection(review: "已检查。", memory: "", checks: [
@@ -132,7 +132,7 @@ import Testing
 }
 
 @Test func hourWithRepeatingUIUsesOneCompactRequestWithAllCitations() async throws {
-    let s = Session(goal: "验证导出", minutes: 60, rules: [])
+    let s = Session(goals: ["验证导出"], minutes: 60, rules: [])
     let line = String(repeating: "固定的导航工具栏", count: 5)
     let moments = (1...520).map { i in
         Moment(second: i * 6, app: "IDE", window: "导出窗口标题", excerpt: "\(line) · 进度 \(i) · password: abcde", source: "OCR")
@@ -172,7 +172,7 @@ import Testing
 }
 
 @Test func repeatedScreenMetadataIsDefinedInEveryAcceptedSliceAfterFallback() async throws {
-    let session = Session(goal: "复查", minutes: 30, rules: [])
+    let session = Session(goals: ["复查"], minutes: 30, rules: [])
     let common = "通用的检查步骤以及执行方式"
     let moments = (1...420).map { i in
         Moment(second: i, app: "浏览器", window: "复查窗口", excerpt: "\(common) · 单独改动\(i)", source: "OCR")
@@ -227,7 +227,7 @@ import Testing
 }
 
 @Test func largeDirectReviewCanAnswerFromItsLocalIndexWithoutReplayingOCR() async throws {
-    var session = Session(goal: "查验", minutes: 60, rules: [])
+    var session = Session(goals: ["查验"], minutes: 60, rules: [])
     session.review = "核对完成"
     session.chat = [Chat(user: true, text: "上次结论是什么")]
     let events = (1...620).map { i in

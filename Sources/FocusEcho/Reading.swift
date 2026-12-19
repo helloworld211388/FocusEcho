@@ -18,7 +18,7 @@ struct ReadingLine {
         screen = nil
     }
 
-    // A long plan, pasted chat message or rule can exceed one entire request.
+    // A long goal, pasted chat message or rule can exceed one entire request.
     func split(at bytes: Int) -> [ReadingLine] {
         guard text.utf8.count > bytes else { return [self] }
         var parts: [ReadingLine] = []

@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import FocusEcho
 
-private let work = Session(goal: "private goal", minutes: 30, rules: [])
+private let work = Session(goals: ["private goal"], minutes: 30, rules: [])
 private let workID = work.id
 private let standard = AIService(name: "Example", address: "https://example.net", model: "example-large", api: .responses,
     rates: Rates(input: 8, output: 40, cached: 0.4, shortWrite: 10, longWrite: 20),

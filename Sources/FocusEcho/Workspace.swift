@@ -12,7 +12,7 @@ final class Workspace: ObservableObject {
     }
     private var visuals = VisualBuffer()
     @Published var page: Page = .focus
-    @Published var goal = ""
+    @Published var goals: [String] = []
     @Published var minutes = "60"
     @Published var settings = Settings() {
         didSet {
@@ -98,13 +98,13 @@ final class Workspace: ObservableObject {
         ready = true
     }
 
-    var canStart: Bool { !goal.trimmed.isEmpty && (1...480).contains(Int(minutes.trimmed) ?? 0) && active == nil }
+    var canStart: Bool { goals.contains { !$0.trimmed.isEmpty } && (1...480).contains(Int(minutes.trimmed) ?? 0) && active == nil }
 
     func start(selectedRules: [String] = [], now: Date = Date()) {
         guard canStart, let length = Int(minutes.trimmed) else { return }
         let selected = Set(selectedRules)
         let rules = settings.rules.filter { selected.contains($0) }
-        active = Session(goal: goal, minutes: length, rules: rules, now: now)
+        active = Session(goals: goals, minutes: length, rules: rules, now: now)
         remaining = length * 60
         page = .focus
         checkpoint(now)
@@ -143,7 +143,7 @@ final class Workspace: ObservableObject {
         let second = work.timer.seconds - left
         let needsImage = includeVisuals && settings.canReview && second - (visuals.hints.last?.second ?? -30) >= 30
         sampleTask = Task { [weak self, reader, settings] in
-            let reading = await reader.sample(front, second: second, hints: ([work.goal] + work.rules).joined(separator: " "),
+            let reading = await reader.sample(front, second: second, hints: (work.goals + work.rules).joined(separator: " "),
                                               includeVisual: needsImage, settings: settings)
             guard !Task.isCancelled, let self, self.active?.id == work.id else { return }
             self.sampleTask = nil
@@ -183,7 +183,7 @@ final class Workspace: ObservableObject {
         sessions.insert(work, at: 0)
         selected = work.id
         page = .history
-        goal = ""
+        goals = []
         persist {
             try archive.save(work, as: Archive.file(work.id))
             try archive.remove("active.json")

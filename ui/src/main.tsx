@@ -163,7 +163,7 @@ function Focus({ s }: { s: Snapshot }) {
   async function start() {
     if (!valid) return
     await call('start', {
-      goal: goals.join('\n'),
+      goals,
       minutes: form.minutes,
       selectedRules: selected,
     })
@@ -193,7 +193,7 @@ function Focus({ s }: { s: Snapshot }) {
       </section>
       {active ? (
         <div className="focusBody">
-          <GoalList goal={active.goal} />
+          <GoalList goals={active.goals} />
           {active.rules.map((t) => (
             <div key={t} className="rule">
               <Check size={16} />

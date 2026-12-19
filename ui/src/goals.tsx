@@ -66,10 +66,9 @@ export function GoalEditor({ items, change, start }: {
   )
 }
 
-export function GoalList({ goal, history = false }: { goal: string; history?: boolean }) {
-  const items = goalLines(goal)
+export function GoalList({ goals: items, history = false }: { goals: string[]; history?: boolean }) {
   const Title = history ? 'h1' : 'h2'
-  if (items.length <= 1) return <Title>{goal}</Title>
+  if (items.length <= 1) return <Title className="singleGoal">{items[0]}</Title>
   return (
     <section className="goalList">
       <Title>本次目标 · {items.length} 项</Title>

@@ -34,7 +34,7 @@ private let browser = WindowLayer(id: 11, pid: 500, frame: left.frame)
 }
 
 @Test func secondaryEvidenceDoesNotCountAsAppSwitchOrRuleProof() throws {
-    var s = Session(goal: "导出", minutes: 30, rules: ["先测试"])
+    var s = Session(goals: ["导出"], minutes: 30, rules: ["先测试"])
     let active = Moment(second: 1, app: "Editor", window: "demo", excerpt: "edit", source: "OCR", display: "内建屏")
     s.timeline.append(active)
     for i in 1...125 {

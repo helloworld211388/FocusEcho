@@ -51,9 +51,8 @@ export interface Preferences {
 }
 export interface Work {
   id: string
-  goal: string
+  goals: string[]
   start: number
-  plan: string
   review: string
   rules: string[]
   judgments: { result: string; manual?: string; reason: string }[]
@@ -118,7 +117,7 @@ export interface Snapshot {
   ax: boolean
   exclusionCount: number
   awards?: number[]
-  active?: { goal: string; rules: string[]; seconds: number; paused: boolean; entries: number }
+  active?: { goals: string[]; rules: string[]; seconds: number; paused: boolean; entries: number }
   sessions?: {
     id: string
     goal: string

@@ -89,7 +89,7 @@ final class DesktopUI: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDe
             "ax": AXIsProcessTrusted(), "exclusionCount": s.exclusions.entries.count
         ]
         if let work = model.active {
-            result["active"] = ["goal": work.goal, "rules": work.rules,
+            result["active"] = ["goals": work.goals, "rules": work.rules,
                                 "seconds": work.timer.seconds, "paused": work.timer.paused,
                                 "entries": work.timeline.count] as Object
         }
@@ -169,7 +169,7 @@ final class DesktopUI: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDe
             if let id, let offset = p["offset"] as? Int { return json(try model.moments(id, offset: offset)) }
         case "notice": model.notice = ""
         case "start":
-            model.goal = str("goal")
+            model.goals = p["goals"] as? [String] ?? []
             model.minutes = str("minutes")
             guard model.canStart else { throw CoachError.configuration("请填写目标和 1 至 480 分钟的时长。") }
             model.start(selectedRules: p["selectedRules"] as? [String] ?? [])

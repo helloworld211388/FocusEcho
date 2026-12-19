@@ -109,16 +109,8 @@ struct Session: Codable, Identifiable {
     let id: UUID
     let start: Date
     var end: Date?
-    // Preserve the single-string archive format. One nonempty line is one goal.
-    let goal: String
-    var goals: [String] { Self.lines(goal) }
+    let goals: [String]
     var goalSummary: String { goals.joined(separator: " · ") }
-
-    private static func lines(_ text: String) -> [String] {
-        text.split(whereSeparator: \.isNewline).map { String($0).trimmed }.filter { !$0.isEmpty }
-    }
-
-    let plan: String
     let rules: [String]
     var timer: Countdown
     var timeline = Timeline()
@@ -128,14 +120,44 @@ struct Session: Codable, Identifiable {
     var chat: [Chat] = []
     var readingNotes: [ReadingNote]?
 
-    init(goal: String, plan: String = "", minutes: Int, rules: [String], now: Date = Date()) {
+    init(goals: [String], minutes: Int, rules: [String], now: Date = Date()) {
         id = UUID()
         start = now
-        self.goal = Self.lines(goal).joined(separator: "\n")
-        self.plan = plan.trimmed
+        self.goals = goals.map(\.trimmed).filter { !$0.isEmpty }
         self.rules = rules
         timer = Countdown(minutes: minutes, now: now)
         judgments = rules.map { _ in Judgment() }
+    }
+
+    // Decode old records in memory. Only the new goals array is encoded on save.
+    private enum LegacyKeys: String, CodingKey { case goal, plan }
+
+    init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        if fields.contains(.goals) {
+            goals = try fields.decode([String].self, forKey: .goals)
+        } else {
+            let old = try decoder.container(keyedBy: LegacyKeys.self)
+            let text = try old.decode(String.self, forKey: .goal)
+            var items = text.split(whereSeparator: \.isNewline).map { String($0).trimmed }.filter { !$0.isEmpty }
+            // A plan can contain a checklist. Its line breaks are not goal separators.
+            if let plan = try old.decodeIfPresent(String.self, forKey: .plan)?.trimmed,
+               !plan.isEmpty, !items.contains(plan) {
+                items.append(plan)
+            }
+            goals = items
+        }
+        id = try fields.decode(UUID.self, forKey: .id)
+        start = try fields.decode(Date.self, forKey: .start)
+        end = try fields.decodeIfPresent(Date.self, forKey: .end)
+        rules = try fields.decode([String].self, forKey: .rules)
+        timer = try fields.decode(Countdown.self, forKey: .timer)
+        timeline = try fields.decode(Timeline.self, forKey: .timeline)
+        judgments = try fields.decode([Judgment].self, forKey: .judgments)
+        review = try fields.decode(String.self, forKey: .review)
+        memory = try fields.decode(String.self, forKey: .memory)
+        chat = try fields.decode([Chat].self, forKey: .chat)
+        readingNotes = try fields.decodeIfPresent([ReadingNote].self, forKey: .readingNotes)
     }
 
     var spent: Int { Int(timer.elapsed(end ?? Date())) }

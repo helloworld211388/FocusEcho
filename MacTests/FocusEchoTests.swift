@@ -49,7 +49,7 @@ private func event(_ index: Int) -> Moment {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: folder) }
     let archive = Archive(folder: folder)
-    var work = Session(goal: "测试", minutes: 60, rules: [])
+    var work = Session(goals: ["测试"], minutes: 60, rules: [])
     for i in 0..<1440 {
         work.timeline.append(event(i))
         if i % 5 == 0 { try archive.flush(&work) }
@@ -68,9 +68,10 @@ private func event(_ index: Int) -> Moment {
 }
 
 @Test func uncertainEvidenceAndManualCorrections() {
-    var work = Session(goal: "写实验报告", plan: "先复算", minutes: 30, rules: ["先拟计划", "站起来活动"])
+    var work = Session(goals: ["写实验报告", "先复算"], minutes: 30, rules: ["先拟计划", "站起来活动"])
+    work.timeline.append(Moment(second: 5, app: "笔记", window: "计划", excerpt: "先复算", source: "OCR"))
     let response = Reflection(review: "整理了材料。", memory: "", checks: [
-        .init(rule: 1, result: .kept, evidence: 0, reason: "写了先复算"),
+        .init(rule: 1, result: .kept, evidence: 1, reason: "写了先复算"),
         .init(rule: 2, result: .missed, evidence: -1, reason: "没看到")
     ], suggestion: "多休息", obstacle: -1)
     response.apply(to: &work)
@@ -84,13 +85,13 @@ private func event(_ index: Int) -> Moment {
 }
 
 @Test func historyIsPriorAndSummaryOnly() throws {
-    var past = Session(goal: "写文档", minutes: 1, rules: [], now: origin)
+    var past = Session(goals: ["写文档"], minutes: 1, rules: [], now: origin)
     past.end = origin.addingTimeInterval(60)
     past.memory = "第一章已完成"
     past.timeline.append(event(101))
     past.chat.append(Chat(user: true, text: "private_chat"))
-    let now = Session(goal: "第二章",minutes: 1,rules: [],now:origin.addingTimeInterval(100))
-    let future = Session(goal: "之后",minutes: 1,rules: [],now:origin.addingTimeInterval(200))
+    let now = Session(goals: ["第二章"], minutes: 1,rules: [],now:origin.addingTimeInterval(100))
+    let future = Session(goals: ["之后"], minutes: 1,rules: [],now:origin.addingTimeInterval(200))
     let input = try Coach.material(now, history: [past, now, future], chat: false, moments: []).text
     #expect(input.contains("第一章已完成"))
     #expect(!input.contains("private_chat"))
@@ -105,7 +106,7 @@ private func event(_ index: Int) -> Moment {
     calendar.timeZone = TimeZone(secondsFromGMT: 0)!
     let history = (0..<8).map { i -> Session in
         let start = origin.addingTimeInterval(Double(i) * 86400)
-        var work = Session(goal:"测试",minutes:60,rules: ["跑测试"],now:start)
+        var work = Session(goals: ["测试"], minutes:60,rules: ["跑测试"],now:start)
         work.end = start.addingTimeInterval(i == 7 ? 600 : 3600)
         if i > 0 { work.judgments[0].manual = .kept }
         return work
@@ -128,7 +129,7 @@ private func event(_ index: Int) -> Moment {
     workspace.settings.record = false
     var actions: [FinishAction] = []
     workspace.onFinish = { actions.append($0) }
-    workspace.goal = "写计划"
+    workspace.goals = ["写计划"]
     workspace.minutes = "1"
     workspace.start(now: origin)
     workspace.tick(origin.addingTimeInterval(20))
@@ -137,7 +138,7 @@ private func event(_ index: Int) -> Moment {
     #expect(reopened.remaining == 40)
     workspace.finish(now: origin.addingTimeInterval(30))
     #expect(actions.isEmpty)
-    workspace.goal = "跑完测试"
+    workspace.goals = ["跑完测试"]
     workspace.start(now: origin.addingTimeInterval(45))
     workspace.tick(origin.addingTimeInterval(106))
     workspace.tick(origin.addingTimeInterval(107))
@@ -151,18 +152,18 @@ private func event(_ index: Int) -> Moment {
 }
 
 @Test func relevanceCanRecallAnOlderProject() {
-    let now = Session(goal: "重算实验组的置信区间", minutes: 30, rules: ["先计划"], now: origin)
+    let now = Session(goals: ["重算实验组的置信区间"], minutes: 30, rules: ["先计划"], now: origin)
     var prior: [Session] = []
     for i in 1...20 {
         let date = origin.addingTimeInterval(-3600 * Double(i))
-        var past = Session(goal: i == 20 ? "论文实验组数据" : "例会", minutes: 1, rules: ["先计划"], now: date)
+        var past = Session(goals: [i == 20 ? "论文实验组数据" : "例会"], minutes: 1, rules: ["先计划"], now: date)
         past.end = date.addingTimeInterval(60)
         prior.append(past)
     }
     let found = Coach.memories(for: now, history: prior)
     #expect(found.count == 8)
     #expect(found.first?.id == prior.first?.id)
-    #expect(found.contains { $0.goal == "论文实验组数据" })
+    #expect(found.contains { $0.goals == ["论文实验组数据"] })
 }
 
 @Test func imagesAreBoundedAndNotArchived() throws {
@@ -172,7 +173,7 @@ private func event(_ index: Int) -> Moment {
     #expect(buffer.hints.count == 4)
     #expect(buffer.hints.first?.second == 0)
     #expect(buffer.hints.last?.second == 1800)
-    let session = Session(goal: "看图", minutes: 30, rules: [])
+    let session = Session(goals: ["看图"], minutes: 30, rules: [])
     let serialized = String(decoding: try JSONEncoder().encode(session), as: UTF8.self)
     #expect(!serialized.contains("jpeg"))
     #expect(!serialized.contains("visual"))
@@ -195,12 +196,12 @@ private func event(_ index: Int) -> Moment {
     let old = #"{"rules":["先写计划"],"finish":"仅结束计时","record":false,"online":true,"useHistory":true,"excluded":"邮件"}"#
     let migrated = try JSONDecoder().decode(Settings.self, from: Data(old.utf8))
     #expect(!migrated.record && migrated.rules == ["先写计划"] && migrated.finish == .quiet)
-    let work = Session(goal: "测试", minutes: 30, rules: [])
+    let work = Session(goals: ["测试"], minutes: 30, rules: [])
     let sample = VisualHint(second: 10, jpeg: Data([1, 2, 3]))
     #expect(migrated.activeService == nil)
     let service = AIService(name: "Test", address: "https://example.org/v1", model: "example-large", api: .responses, effort: .low)
     for chat in [false, true] {
-        let body = Coach.payload(work.goal, kind: chat ? .chat : .visual, images: [sample], service: service)
+        let body = Coach.payload(work.goalSummary, kind: chat ? .chat : .visual, images: [sample], service: service)
         #expect(body["model"] as? String == "example-large")
         #expect((body["reasoning"] as? [String: String])?["effort"] == "low")
         #expect(body["store"] as? Bool == false)

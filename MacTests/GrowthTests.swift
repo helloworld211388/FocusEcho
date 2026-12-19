@@ -9,7 +9,7 @@ import Testing
     let end = calendar.date(from: DateComponents(year: 2026, month: 6, day: 30))!
     let history = (-1...181).map { i -> Session in
         let date = start.addingTimeInterval(Double(i * 86400 + 86399))
-        var s = Session(goal: "任务 \(i)", minutes: 1, rules: ["先计划"], now: date)
+        var s = Session(goals: ["任务 \(i)"], minutes: 1, rules: ["先计划"], now: date)
         s.end = date.addingTimeInterval(i == 0 ? 10 : 60)
         s.memory = "进展记录\(i)"
         s.chat.append(Chat(user: true, text: "不得发送私聊"))
@@ -41,7 +41,7 @@ import Testing
 @MainActor @Test func localReportsRespectPrivacyAndRecalculateAfterDeletion() throws {
     let store = Archive(folder: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
     defer { try? FileManager.default.removeItem(at: store.folder) }
-    var work = Session(goal: "整理", minutes: 60, rules: ["先计划"], now: Date().addingTimeInterval(-3600))
+    var work = Session(goals: ["整理"], minutes: 60, rules: ["先计划"], now: Date().addingTimeInterval(-3600))
     work.end = Date()
     for i in 0..<250 {
         work.timeline.append(Moment(second: i, app: "IDE", window: "测试", excerpt: "内容 \(i)", source: "OCR"))

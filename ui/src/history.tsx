@@ -213,7 +213,7 @@ function Review({ s }: { s: Snapshot }) {
           <Trash2 size={17} />
         </button>
       </header>
-      <GoalList goal={work.goal} history />
+      <GoalList goals={work.goals} history />
       <div className="reflection">
         <div className="bar">
           <strong>
@@ -234,7 +234,6 @@ function Review({ s }: { s: Snapshot }) {
         </div>
         <div className="prose">{work.review || (item.waiting ? '正在整理本次专注…' : '已保存在本机。')}</div>
       </div>
-      {work.plan && <p className="prose">事前计划　{work.plan}</p>}
       {!!work.rules.length && (
         <div className="block">
           <h2>原则回顾</h2>

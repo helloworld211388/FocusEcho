@@ -938,6 +938,10 @@ button.monthRow:hover {
 .goalList ol {
   margin-top: 12px;
 }
+.singleGoal,
+.goalList li {
+  white-space: pre-wrap;
+}
 .goalList li {
   display: flex;
   gap: 10px;
