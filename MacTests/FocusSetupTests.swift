@@ -11,32 +11,32 @@ import Testing
     model.goal = " \n  \r\n"
     #expect(!model.canStart)
     model.goal = " 录视频 \r\n\n 试用产品 \n 找书看 "
-    let plan = "先录 20 分钟，再试用 25 分钟，最后 15 分钟找书。"
-    model.plan = plan
     model.minutes = "45"
     let now = Date()
     model.start(now: now)
     let expected = ["录视频", "试用产品", "找书看"]
     let restored = try #require(Workspace(archive: archive).active)
-    #expect(restored.goals == expected && restored.plan == plan)
+    #expect(restored.goals == expected && restored.plan.isEmpty)
     #expect(restored.timer.paused && restored.timer.seconds == 2700)
     let material = try Coach.material(restored, history: [], chat: false, moments: [])
     let input = try JSONSerialization.jsonObject(with: Data(material.header.utf8)) as? [String: Any]
     #expect(input?["目标"] as? [String] == expected)
-    #expect(input?["开始前写下的计划 #0"] as? String == plan)
+    #expect(input?["开始前写下的计划 #0"] == nil)
     model.finish(now: now.addingTimeInterval(120))
     let saved = try archive.loadSessions()
     #expect(saved.count == 1 && saved.first?.goals == expected)
-    #expect(saved.first?.plan == plan)
+    #expect(saved.first?.plan == "")
     let report = GrowthReport(saved, from: now, through: now)
     #expect(report.total == 120 && report.entries.first?.goal == "录视频 · 试用产品 · 找书看")
 }
 
 @Test func singleGoalArchivesNeedNoMigration() throws {
-    let old = Session(goal: "写稿，发给同事", minutes: 30, rules: [])
+    let old = Session(goal: "写稿，发给同事", plan: "先列提纲", minutes: 30, rules: [])
     let data = try JSONEncoder().encode(old)
     let loaded = try JSONDecoder().decode(Session.self, from: data)
-    #expect(loaded.goals == ["写稿，发给同事"])
+    #expect(loaded.goals == ["写稿，发给同事"] && loaded.plan == "先列提纲")
+    let material = try Coach.material(loaded, history: [], chat: false, moments: [])
+    #expect(material.header.contains("先列提纲"))
 }
 
 @Test func tagsAreOptionalReusableEditableAndRemovedWithTheirRule() throws {

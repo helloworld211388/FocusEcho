@@ -118,7 +118,7 @@ export interface Snapshot {
   ax: boolean
   exclusionCount: number
   awards?: number[]
-  active?: { goal: string; plan: string; rules: string[]; seconds: number; paused: boolean; entries: number }
+  active?: { goal: string; rules: string[]; seconds: number; paused: boolean; entries: number }
   sessions?: {
     id: string
     goal: string

@@ -1,14 +1,12 @@
 import { useRef } from 'react'
 import { TextInput } from '@mantine/core'
-import { PencilLine, Plus, X } from 'lucide-react'
+import { Plus, X } from 'lucide-react'
 import { goalLines } from './forms'
 
-export function GoalEditor({ items, change, start, planLabel, togglePlan }: {
+export function GoalEditor({ items, change, start }: {
   items: string[]
   change: (next: string[]) => void
   start: () => void
-  planLabel: string
-  togglePlan: () => void
 }) {
   const inputs = useRef<(HTMLInputElement | null)[]>([])
   function edit(index: number, remove: number, values: string[], cursor: number) {
@@ -25,10 +23,7 @@ export function GoalEditor({ items, change, start, planLabel, togglePlan }: {
     <>
       <div className="bar">
         <h2>这次想完成什么？</h2>
-        <div className="row">
-          <button className="link" onClick={add}><Plus size={16} />添加目标</button>
-          <button className="link" onClick={togglePlan}><PencilLine size={15} />{planLabel}</button>
-        </div>
+        <button className="link" onClick={add}><Plus size={16} />添加目标</button>
       </div>
       <div className="goalFields">
         {items.map((value, i) => (

@@ -115,8 +115,9 @@ struct Coach {
         var input: [String: Any] = [
             "开始时间": format.string(from: current.start), "目标": current.goals,
             "计时": durationText(current.spent), "设定分钟数": current.timer.seconds / 60, "到时结束": current.completed,
-            "开始前写下的计划 #0": current.plan, "原则": current.rules.enumerated().map { "\($0+1). \($1)" }
+            "原则": current.rules.enumerated().map { "\($0+1). \($1)" }
         ]
+        if !current.plan.isEmpty { input["开始前写下的计划 #0"] = current.plan }
         if chat { input["用户当前问题"] = current.chat.last(where: { $0.user })?.text ?? "" }
         // Clean individual strings before encoding, so masking cannot break JSON syntax.
         func clean(_ item: Any) -> Any {
@@ -171,7 +172,7 @@ struct Coach {
     memory：用一句话记录有证据的工作步骤、反复受阻的具体环节、结果和未解决点，供未来回顾。没有证据则留空。
     checks：只评估本次选中的原则，不从历史追加。未选时返回空数组。rule 从 1 开始，result 为 kept、missed 或 unknown。
     只有本次直接证据才能判定遵守或违反，尤其禁止以缺失判违规或以没观察到违规判遵守。
-    evidence 只能引用支持该结论的一个 # 编号（0 为事前计划，-1 为不确定），reason 在 30 字内写明依据。
+    evidence 只能引用支持该结论的一个 # 编号（仅在材料包含事前计划 #0 时可引用 0，-1 为不确定），reason 在 30 字内写明依据。
     """
     // Compatible Chat Completions servers may not implement structured outputs.
     private static let jsonInstructions = """

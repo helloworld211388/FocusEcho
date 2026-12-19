@@ -6,7 +6,6 @@ import {
   MantineProvider,
   Modal,
   Progress,
-  Textarea,
   TextInput,
   createTheme,
 } from '@mantine/core'
@@ -145,7 +144,7 @@ function App() {
 }
 
 // The draft stays local while moving between pages.
-const emptyDraft = () => ({ goals: [''], plan: '', minutes: '60', selectedRules: [] as string[] })
+const emptyDraft = () => ({ goals: [''], minutes: '60', selectedRules: [] as string[] })
 let draft = emptyDraft()
 function Focus({ s }: { s: Snapshot }) {
   const [form, setForm] = useState(draft)
@@ -154,7 +153,6 @@ function Focus({ s }: { s: Snapshot }) {
     draft = { ...draft, ...v }
     setForm(draft)
   }
-  const [plan, showPlan] = useState(!!form.plan)
   const [confirm, end] = useState(false)
   const active = s.active,
     prefs = s.settings,
@@ -166,12 +164,10 @@ function Focus({ s }: { s: Snapshot }) {
     if (!valid) return
     await call('start', {
       goal: goals.join('\n'),
-      plan: form.plan,
       minutes: form.minutes,
       selectedRules: selected,
     })
     update(emptyDraft())
-    showPlan(false)
     setCustom(false)
   }
   return (
@@ -198,7 +194,6 @@ function Focus({ s }: { s: Snapshot }) {
       {active ? (
         <div className="focusBody">
           <GoalList goal={active.goal} />
-          {active.plan && <p className="prose">{active.plan}</p>}
           {active.rules.map((t) => (
             <div key={t} className="rule">
               <Check size={16} />
@@ -255,23 +250,7 @@ function Focus({ s }: { s: Snapshot }) {
       ) : (
         <div className="focusBody">
           <div className="goal">
-            <GoalEditor
-              items={form.goals}
-              change={(goals) => update({ goals })}
-              start={start}
-              planLabel={plan ? '收起计划' : form.plan ? '查看计划' : '写个计划'}
-              togglePlan={() => showPlan(!plan)}
-            />
-            {plan && (
-              <Textarea
-                autosize
-                minRows={2}
-                maxRows={6}
-                placeholder="写下准备怎么做…"
-                value={form.plan}
-                onChange={(e) => update({ plan: e.currentTarget.value })}
-              />
-            )}
+            <GoalEditor items={form.goals} change={(goals) => update({ goals })} start={start} />
           </div>
           <div className="duration">
             <b>时长</b>

@@ -13,7 +13,6 @@ final class Workspace: ObservableObject {
     private var visuals = VisualBuffer()
     @Published var page: Page = .focus
     @Published var goal = ""
-    @Published var plan = ""
     @Published var minutes = "60"
     @Published var settings = Settings() {
         didSet {
@@ -105,9 +104,8 @@ final class Workspace: ObservableObject {
         guard canStart, let length = Int(minutes.trimmed) else { return }
         let selected = Set(selectedRules)
         let rules = settings.rules.filter { selected.contains($0) }
-        active = Session(goal: goal, plan: plan, minutes: length, rules: rules, now: now)
+        active = Session(goal: goal, minutes: length, rules: rules, now: now)
         remaining = length * 60
-        plan = ""
         page = .focus
         checkpoint(now)
         resetReader()
