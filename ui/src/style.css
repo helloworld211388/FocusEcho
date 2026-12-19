@@ -957,3 +957,66 @@ button.monthRow:hover {
   font-size: 13px;
   font-weight: 600;
 }
+
+.tagFilters,
+.ruleTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.tagFilters button,
+.ruleTags span {
+  background: var(--paper);
+  color: #536783;
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  border-radius: 20px;
+  padding: 5px 13px;
+}
+.tagFilters button[aria-pressed='true'] {
+  background: var(--accent);
+  color: white;
+}
+.library .ruleCard + .ruleCard {
+  margin-top: 0;
+}
+.ruleCard > svg {
+  color: var(--accent);
+}
+.ruleName {
+  font-size: 15px;
+  line-height: 1.55;
+}
+.ruleTags {
+  margin-top: 6px;
+}
+.ruleTags span {
+  padding: 2px 9px;
+  color: #1766be;
+  background: var(--pale);
+  font-size: 12px;
+}
+.ruleOptions {
+  display: grid;
+  gap: 7px;
+  max-height: 42vh;
+  overflow: auto;
+}
+.ruleOption {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  gap: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  padding: 12px;
+}
+.ruleOption:hover,
+.ruleOption:has(input:checked) {
+  background: #f8fbff;
+  border-color: #a8cfff;
+}
+.ruleOption input {
+  cursor: pointer;
+}

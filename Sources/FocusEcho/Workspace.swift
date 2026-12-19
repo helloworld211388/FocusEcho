@@ -101,9 +101,11 @@ final class Workspace: ObservableObject {
 
     var canStart: Bool { !goal.trimmed.isEmpty && (1...480).contains(Int(minutes.trimmed) ?? 0) && active == nil }
 
-    func start(now: Date = Date()) {
+    func start(selectedRules: [String] = [], now: Date = Date()) {
         guard canStart, let length = Int(minutes.trimmed) else { return }
-        active = Session(goal: goal, plan: plan, minutes: length, rules: settings.rules, now: now)
+        let selected = Set(selectedRules)
+        let rules = settings.rules.filter { selected.contains($0) }
+        active = Session(goal: goal, plan: plan, minutes: length, rules: rules, now: now)
         remaining = length * 60
         plan = ""
         page = .focus

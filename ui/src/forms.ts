@@ -1,4 +1,4 @@
-import type { Rates, Service } from './host'
+import type { Preferences, Rates, Service } from './host'
 
 export function priceDraft(r?: Rates) {
   return {
@@ -54,4 +54,29 @@ export function matches(app: { name: string; bundle: string; filename: string },
 
 export function goalLines(text: string) {
   return text.split(/\r\n?|\n/).map((line) => line.trim()).filter(Boolean)
+}
+
+type RuleLibrary = Pick<Preferences, 'rules' | 'ruleTags'>
+
+export function tagsFor(prefs: RuleLibrary, rule: string): string[] {
+  const tags = prefs.ruleTags?.[rule]
+  return Array.isArray(tags) ? tags : []
+}
+
+export function tagChoices(prefs: RuleLibrary) {
+  return [...new Set(prefs.rules.flatMap((rule) => tagsFor(prefs, rule)))]
+}
+
+// null shows all rules, the empty string shows just untagged rules.
+export function filterRules(prefs: RuleLibrary, tag: string | null) {
+  if (tag === null) return prefs.rules
+  return prefs.rules.filter((rule) => {
+    const tags = tagsFor(prefs, rule)
+    return tag === '' ? !tags.length : tags.includes(tag)
+  })
+}
+
+export function selectedRules(prefs: RuleLibrary, selection: string[]) {
+  const chosen = new Set(selection)
+  return prefs.rules.filter((name) => chosen.has(name))
 }

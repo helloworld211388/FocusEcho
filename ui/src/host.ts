@@ -42,6 +42,7 @@ export interface Preferences {
   record: boolean
   multiDisplay?: boolean
   rules: string[]
+  ruleTags?: Record<string, string[]>
   useHistory: boolean
   customServices?: Service[]
   defaultServiceID?: string

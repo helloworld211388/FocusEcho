@@ -16,7 +16,6 @@ import {
   ChartNoAxesColumn,
   ChartSpline,
   Check,
-  CheckCheck,
   ChevronRight,
   CirclePause,
   Feather,
@@ -25,12 +24,10 @@ import {
   Medal,
   Mountain,
   Play,
-  Plus,
   Settings2,
   ShieldCheck,
   Square,
   Sunrise,
-  Trash2,
   Waves,
 } from 'lucide-react'
 import '@mantine/core/styles.css'
@@ -38,7 +35,8 @@ import './style.css'
 import { call, clock, duration, navigate, Snapshot } from './host'
 import { Settings } from './settings'
 import { GoalEditor, GoalList } from './goals'
-import { goalLines } from './forms'
+import { goalLines, selectedRules } from './forms'
+import { Rules, RulePicker } from './rules'
 import { Growth } from './growth'
 import { History } from './history'
 
@@ -123,7 +121,11 @@ function App() {
           {state.page === '专注' && <Focus s={state} />}
           {state.page === '工作记录' && <History s={state} />}
           {state.page === '成长报告' && <Growth s={state} />}
-          {state.page === '我的原则' && <Rules s={state} />}
+          {state.page === '我的原则' && (
+            <Rules prefs={state.settings} onRemove={(name) => {
+              draft = { ...draft, selectedRules: draft.selectedRules.filter((rule) => rule !== name) }
+            }} />
+          )}
           {state.page === '勋章' && <Awards s={state} />}
           {state.page === '设置' && <Settings s={state} />}
         </div>
@@ -143,7 +145,8 @@ function App() {
 }
 
 // The draft stays local while moving between pages.
-let draft = { goals: [''], plan: '', minutes: '60' }
+const emptyDraft = () => ({ goals: [''], plan: '', minutes: '60', selectedRules: [] as string[] })
+let draft = emptyDraft()
 function Focus({ s }: { s: Snapshot }) {
   const [form, setForm] = useState(draft)
   const [custom, setCustom] = useState(![30, 45, 60].includes(Number(form.minutes)))
@@ -157,11 +160,17 @@ function Focus({ s }: { s: Snapshot }) {
     prefs = s.settings,
     minutes = Number(form.minutes)
   const goals = goalLines(form.goals.join('\n'))
+  const selected = selectedRules(prefs, form.selectedRules)
   const valid = goals.length > 0 && /^\d+$/.test(form.minutes) && minutes >= 1 && minutes <= 480
   async function start() {
     if (!valid) return
-    await call('start', { goal: goals.join('\n'), plan: form.plan, minutes: form.minutes })
-    update({ goals: [''], plan: '', minutes: '60' })
+    await call('start', {
+      goal: goals.join('\n'),
+      plan: form.plan,
+      minutes: form.minutes,
+      selectedRules: selected,
+    })
+    update(emptyDraft())
     showPlan(false)
     setCustom(false)
   }
@@ -294,12 +303,7 @@ function Focus({ s }: { s: Snapshot }) {
             </label>
           </div>
           {(minutes < 1 || minutes > 480) && <span className="error">请输入 1 至 480 分钟</span>}
-          <button className="rule ruleLink" onClick={() => navigate('我的原则')}>
-            <BookOpenCheck size={17} />
-            <b>{prefs.rules.length ? prefs.rules.length + ' 条原则' : '添加原则'}</b>
-            <span>{prefs.rules[0] || '例如，开始前先拟定计划'}</span>
-            <ChevronRight size={16} />
-          </button>
+          <RulePicker prefs={prefs} value={selected} change={(selectedRules) => update({ selectedRules })} />
           {prefs.record && s.screen && s.canReview && (
             <Checkbox
               size="xs"
@@ -384,73 +388,6 @@ function Seascape() {
   )
 }
 
-function Rules({ s }: { s: Snapshot }) {
-  const [draft, set] = useState(''),
-    list = s.settings.rules
-  const add = () => {
-    if (draft.trim() && !list.includes(draft.trim())) {
-      call('rules', { rules: [...list, draft.trim()] })
-      set('')
-    }
-  }
-  return (
-    <>
-      <header>
-        <h1>我的原则</h1>
-        <span className="meta">{list.length} 条</span>
-      </header>
-      <div className="block">
-        <h2>给下一次专注定个约定</h2>
-        <div className="row add">
-          <TextInput
-            placeholder="例如，开始工作前先列出计划"
-            value={draft}
-            onChange={(e) => set(e.currentTarget.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.nativeEvent.isComposing) add()
-            }}
-          />
-          <Button
-            leftSection={<Plus size={15} />}
-            onClick={add}
-            disabled={!draft.trim() || list.includes(draft.trim())}
-          >
-            添加
-          </Button>
-        </div>
-        <div className="hint">新原则从下一次专注开始生效。复盘时可以逐条核对。</div>
-      </div>
-      <div className="stack">
-        {list.map((t, i) => (
-          <div className="block bar" key={t}>
-            <div className="rule">
-              <CheckCheck size={20} />
-              {t}
-            </div>
-            <button
-              aria-label={'删除原则 ' + t}
-              className="icon"
-              onClick={() => call('rules', { rules: list.filter((_, j) => j !== i) })}
-            >
-              <Trash2 size={17} />
-            </button>
-          </div>
-        ))}
-      </div>
-      {!list.length && (
-        <div className="block">
-          <h2>试试这些原则</h2>
-          {['开始工作前先写计划', '修改代码后运行测试', '结束前记下下一步'].map((t) => (
-            <button className="link" key={t} onClick={() => set(t)}>
-              <Plus size={16} />
-              {t}
-            </button>
-          ))}
-        </div>
-      )}
-    </>
-  )
-}
 const badges = [
   ['初见晨光', '完成 1 天', Sunrise, 1, 0],
   ['细水长流', '累计 10 小时', Waves, 600, 1],
@@ -490,7 +427,7 @@ function Awards({ s }: { s: Snapshot }) {
           </div>
         </section>
       ))}
-      <p className="hint">计时走完才计入勋章。至少设置一条原则且当次全部做到，才计入守约次数。</p>
+      <p className="hint">计时走完才计入勋章。本次至少选了一条原则且全部做到，才计入守约次数。</p>
     </>
   )
 }

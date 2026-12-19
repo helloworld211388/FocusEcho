@@ -103,8 +103,11 @@ struct Coach {
     static func material(_ current: Session, history: [Session], chat: Bool, moments: [Moment]) throws -> ReadingMaterial {
         let format = DateFormatter()
         format.dateFormat = "yyyy-MM-dd HH:mm"
+        let selected = Set(current.rules)
         let previous = memories(for: current, history: history).map { past -> [String: String] in
-            let record = zip(past.rules, past.judgments).map { "\($0) · \($1.effective.label)" }
+            let record = zip(past.rules, past.judgments)
+                .filter { selected.contains($0.0) }
+                .map { "\($0) · \($1.effective.label)" }
             return ["时间": format.string(from: past.start), "目标": past.goalSummary,
                     "时长": durationText(past.spent), "原则": record.joined(separator: "，"),
                     "摘要": String((past.memory.isEmpty ? past.review : past.memory).prefix(240))]
@@ -166,7 +169,7 @@ struct Coach {
     屏幕不能观察到喝水、站立、情绪等线下行为，这类原则始终判 unknown。
     没有明显问题就简短肯定即可。证据不足时温和说明，不臆测。
     memory：用一句话记录有证据的工作步骤、反复受阻的具体环节、结果和未解决点，供未来回顾。没有证据则留空。
-    checks：逐条评估本次原则，rule 从 1 开始，result 为 kept、missed 或 unknown。
+    checks：只评估本次选中的原则，不从历史追加。未选时返回空数组。rule 从 1 开始，result 为 kept、missed 或 unknown。
     只有本次直接证据才能判定遵守或违反，尤其禁止以缺失判违规或以没观察到违规判遵守。
     evidence 只能引用支持该结论的一个 # 编号（0 为事前计划，-1 为不确定），reason 在 30 字内写明依据。
     """

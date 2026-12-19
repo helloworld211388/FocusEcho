@@ -89,3 +89,20 @@ test('goals split on newlines only and ignore blank rows', () => {
   assert.deepEqual(goalLines(' 录视频 \r\n\n 试用产品 \n找书、看书 '), ['录视频', '试用产品', '找书、看书'])
   assert.deepEqual(goalLines(' \n \r\n'), [])
 })
+
+import { filterRules, selectedRules, tagChoices } from './src/forms'
+
+test('filtering by tag preserves rule order and distinguishes untagged rules', () => {
+  const prefs = {
+    rules: ['先计划', '核对引用', '跑测试', '记录下一步', 'constructor'],
+    ruleTags: { 先计划: ['vibecoding', '写作'], 核对引用: ['写作'], 跑测试: ['vibecoding'], 过时: ['旧标签'] },
+  }
+  assert.deepEqual(tagChoices(prefs), ['vibecoding', '写作'])
+  assert.deepEqual(filterRules(prefs, 'vibecoding'), ['先计划', '跑测试'])
+  assert.deepEqual(filterRules(prefs, '写作'), ['先计划', '核对引用'])
+  assert.deepEqual(filterRules(prefs, ''), ['记录下一步', 'constructor'])
+  assert.deepEqual(filterRules(prefs, null), prefs.rules)
+  assert.deepEqual(filterRules({ rules: ['旧原则'] }, ''), ['旧原则'])
+  assert.deepEqual(selectedRules(prefs, []), [])
+  assert.deepEqual(selectedRules(prefs, ['跑测试', '过时', '先计划', '先计划']), ['先计划', '跑测试'])
+})

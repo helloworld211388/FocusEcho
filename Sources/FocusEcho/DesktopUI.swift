@@ -173,11 +173,16 @@ final class DesktopUI: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDe
             model.plan = str("plan")
             model.minutes = str("minutes")
             guard model.canStart else { throw CoachError.configuration("请填写目标和 1 至 480 分钟的时长。") }
-            model.start()
+            model.start(selectedRules: p["selectedRules"] as? [String] ?? [])
         case "pause": model.toggle()
         case "finish": model.finish()
         case "visuals": model.includeVisuals = flag("value") && s.canReview && s.record && CGPreflightScreenCaptureAccess()
-        case "rules": if let rules = p["rules"] as? [String] { model.settings.rules = rules }
+        case "saveRule":
+            guard let tags = p["tags"] as? [String], !str("rule").trimmed.isEmpty else {
+                throw CoachError.configuration("请填写原则和有效的标签。")
+            }
+            model.settings.saveRule(str("rule"), tags: tags)
+        case "removeRule": model.settings.removeRule(str("rule"))
         case "delete": if let id { model.delete(id) }
         case "ask":
             if let id { model.ask(id, question: p["question"] as? String, retryChat: flag("retry")) }

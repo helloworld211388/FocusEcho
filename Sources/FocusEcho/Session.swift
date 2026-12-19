@@ -23,6 +23,7 @@ enum FinishAction: String, CaseIterable, Codable {
 
 struct Settings: Codable {
     var rules: [String] = []
+    var ruleTags: [String: [String]]?
     var finish: FinishAction = .lock
     var record = true
     var multiDisplay: Bool?
@@ -32,6 +33,31 @@ struct Settings: Codable {
     var defaultServiceID: UUID?
     var excluded = "微信, WeChat, 信息, Messages, Mail, 邮件, 1Password, Bitwarden, Passwords, 密码, Keychain Access, 钥匙串访问"
     var excludedFolders: [String]?
+
+    // Rule text is the stable key used by the existing library and growth reports.
+    // Tags only organize the library. A started session has its own list of rules.
+    mutating func saveRule(_ text: String, tags: [String]) {
+        let name = text.trimmed
+        guard !name.isEmpty else { return }
+        if !rules.contains(name) { rules.append(name) }
+        var labels = ruleTags ?? [:]
+        var known: [String: String] = [:]
+        for tag in labels.values.joined() { known[tag.lowercased()] = tag }
+        var seen = Set<String>()
+        let selected = tags.compactMap { value -> String? in
+            let tag = value.trimmed
+            guard !tag.isEmpty, seen.insert(tag.lowercased()).inserted else { return nil }
+            return known[tag.lowercased()] ?? tag
+        }
+        labels[name] = selected.isEmpty ? nil : selected
+        ruleTags = labels.isEmpty ? nil : labels
+    }
+
+    mutating func removeRule(_ name: String) {
+        rules.removeAll { $0 == name }
+        ruleTags?[name] = nil
+        if ruleTags?.isEmpty == true { ruleTags = nil }
+    }
 }
 
 struct Countdown: Codable {
