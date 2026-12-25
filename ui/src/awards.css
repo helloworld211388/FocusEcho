@@ -1,144 +1,124 @@
-main.gallery {
-  background: radial-gradient(ellipse at 52% -120px, #434769 0, transparent 430px),
-    linear-gradient(150deg,#202846,#1b203a 62%,#222641);
-  color: #fff;
-  padding-top: 30px;
-  scrollbar-color: #474f70 #1b213d;
-}
+main.gallery { padding-top: 30px; }
 .trophyHeader {
   justify-content: center;
   gap: 13px;
-  color: #ffdfa2;
-  margin-bottom: 21px;
-  position: relative;
-}
-.trophyHeader::before, .trophyHeader::after {
-  content: "✦　  ·　　 ✧";
-  color: #ffe9b7b3;
-  position: absolute;
-  right: 75%;
-  top: 18%;
-  font-size: 13px;
-  white-space: pre;
-  text-shadow: 0 0 9px #f1d0a788;
-}
-.trophyHeader::after {
-  left: 75%;
-  right: auto;
-  transform: rotate(165deg);
-  top: 53%;
+  margin-bottom: 20px;
 }
 .trophyHeader h1 { font-size: 23px; line-height: 32px; }
-.trophyHeader span { color: #d3bed0; font-size: 12px; }
+.trophyHeader span { color: var(--muted); font-size: 12px; }
 .trophyHeader strong {
   font: 650 54px/1 "Segoe UI", sans-serif;
-  background: linear-gradient(#fff8dc 18%,#ffcf80 80%);
-  -webkit-background-clip: text;
-  color: transparent;
+  color: var(--accent);
 }
-.wreath { color: #ebc98e; opacity: .78; }
+.wreath { color: #a5ceff; }
 .wreath:last-child { transform: scaleX(-1); }
 .awardTabs {
-  background: #1419367a;
-  border-radius: 30px;
+  background: #f0f3f8;
+  border-radius: 22px;
   width: fit-content;
   padding: 4px;
   display: flex;
   margin: auto;
 }
 .awardTabs button {
-  font-size: 13px;
-  font-weight: 540;
-  color: #c0c7df;
-  border-radius: 30px;
-  padding: 7px 24px;
+  font-size: 14px;
+  font-weight: 550;
+  color: #60748f;
+  border-radius: 22px;
+  padding: 6px 23px;
 }
-.awardTabs button:hover { color: white; }
 .awardTabs button[aria-pressed=true] {
-  color: #3a2a20;
-  background: linear-gradient(115deg,#fff1da,#ffd493);
+  color: #196ed5;
+  background: white;
+  box-shadow: 0 1px 4px #2335561a;
 }
-.medalGroup { margin-top: 25px; }
+.medalGroup { margin-top: 24px; }
 .medalGroup h2 {
   display: flex;
-  gap: 11px;
+  gap: 10px;
   align-items: center;
-  font-size: 15px;
-  color: #f5f1e9;
+  font-size: 16px;
 }
-.medalGroup h2::after {
-  content: "";
-  flex: 1;
-  height: 1px;
-  background: linear-gradient(90deg, #eee3cb24, #cccff206);
-}
-.medalGroup h2 span { font-weight: 400; color: #afb7d2; font-size: 12px; }
+.medalGroup h2 span { font-weight: 400; color: var(--muted); font-size: 12px; }
 .medalGrid {
-  margin: 12px -6px 0;
+  margin-top: 12px;
   display: grid;
   grid-template-columns: repeat(5,minmax(0,1fr));
-  gap: 18px 6px;
+  gap: 12px;
 }
 .medalGrid button {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 3px 2px 6px;
-  border-radius: 13px;
+  padding: 12px 2px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: 0 3px 12px #28436605;
   gap: 4px;
 }
-.medalGrid button:hover { color: #fff2c1; background: #ffffff09; }
-.medalGrid b { font-weight: 560; font-size: 14px; }
-.medalGrid small { font-size: 12px; color: #b0bbd5; }
+.medalGrid button:hover {
+  border-color: #bcd9fc;
+  background: #f8fbff;
+  box-shadow: 0 4px 12px #1a69c00d;
+}
+.medalGrid b { font-weight: 600; font-size: 14px; }
+.medalGrid small { color: #657994; }
 .medalArt {
   position: relative;
-  width: min(88%,106px);
+  width: min(80%,88px);
   margin-bottom: 4px;
   transition: transform .2s ease;
 }
 .enamel {
   display: block;
   width: 100%;
-  filter: drop-shadow(0 5px 4px #030b2580);
+  color: #759cc6;
+  --face: #eff6ff;
+  --rim: #b6d2f1;
+  --stamp: #446e9d;
+}
+.enamel.earned {
+  color: #0875f9;
+  --face: #e1efff;
+  --rim: #75b5ff;
+  --stamp: white;
+  filter: drop-shadow(0 3px 4px #1774f31c);
 }
 .medalArt i {
   position: absolute;
   display: grid;
   place-items: center;
-  right: 0;
-  bottom: 1px;
-  background: #212946;
-  border: 1px solid #5b6686;
-  color: #d4def1;
-  width: 19px;
-  height: 19px;
+  right: -3px;
+  bottom: 0;
+  background: var(--pale);
+  border: 2px solid white;
+  color: #6485a9;
+  width: 21px;
+  height: 21px;
   border-radius: 50%;
 }
-.unlit .enamel { opacity: .78; filter: saturate(.8) drop-shadow(0 4px 3px #05082266); }
-.unlit b { color: #d2d8ed; }
-.lit .medalArt { background: radial-gradient(ellipse,#ffe4b241,transparent 68%); }
-.lit .medalArt i { color: #403126; background: #ffe0a1; border-color: #fff4c9; }
-.lit b { color: #ffdf9d; }
-.medalGrid button:hover .medalArt { transform: translateY(-3px) scale(1.05); }
-.medalGrid button:hover .enamel { filter: drop-shadow(0 6px 8px #081029a6); opacity: 1; }
-.medalProgress { height: 3px; width: 55%; background: #ffffff1c; border-radius: 3px; }
-.medalProgress i { display: block; height: 100%; border-radius: inherit; background: #ffda95; }
+.lit .medalArt i { color: white; background: var(--accent); }
+.medalGrid button:hover .medalArt { transform: translateY(-2px) scale(1.04); }
+.medalProgress { height: 4px; width: 64%; background: var(--line); border-radius: 4px; }
+.medalProgress i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
 .galleryNote, .gallery .empty {
   font-size: 13px;
   text-align: center;
-  color: #a7b5d3;
+  color: var(--muted);
   margin: 28px 0 6px;
 }
-.medalModal { background: #222944; color: #f9e3ba; }
-.medalModal .mantine-Modal-close { color: #e8eaf5; }
-.medalModal .mantine-Modal-close:hover { background: #ffffff17; }
 .medalDetail { display: grid; justify-items: center; text-align: center; gap: 12px; padding: 4px 12px 14px; }
-.medalDetail .enamel { width: 175px; }
+.medalDetail .enamel { width: 160px; }
 .medalDetail h2 { font-size: 22px; }
-.medalDetail p { color: #d6dbee; }
+.medalDetail p { color: #526884; }
+.medalDetail strong { color: var(--accent); }
 .medalDetail .medalProgress { margin: 6px auto 0; height: 5px; width: 80%; }
 @media (max-width: 900px) {
-  .medalGrid { grid-template-columns: repeat(4,minmax(0,1fr)); }
+  .medalGrid { gap: 8px; }
+  .medalGrid button { border-radius: 15px; }
+}
+@media (max-width: 815px) {
+  .medalGrid { grid-template-columns: repeat(auto-fit,minmax(105px,1fr)); }
 }
 @media (prefers-reduced-motion: reduce) {
   .medalArt { transition: none; }
