@@ -13,7 +13,7 @@ trap 'rm -rf "$stage"' EXIT
 CONFIGURATION=release ./scripts/install.sh "$stage"
 app="$stage/FocusEcho.app"
 image="FocusEcho-macOS-$arch.dmg"
-lipo -verify_arch "$arch" "$app/Contents/MacOS/FocusEcho"
+lipo "$app/Contents/MacOS/FocusEcho" -verify_arch "$arch"
 codesign --verify --strict -R='identifier "app.shike.focus"' "$app"
 dmgbuild -s scripts/dmg-settings.py -D "app=$app" -D "background=$PWD/docs/assets/installer.png" FocusEcho "$stage/$image"
 hdiutil verify "$stage/$image" >/dev/null

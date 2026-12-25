@@ -33,28 +33,37 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - name: Test and package macOS
+      - name: Run UI and Swift tests
         if: runner.os == 'macOS'
         shell: bash
-        env:
-          FOCUSECHO_ARCH: arm64
         run: |
           uname -m
-          test "$(plutil -extract CFBundleShortVersionString raw scripts/Info.plist)" = "$(node -p "require('./ui/package.json').version")"
+          version="$(node -p "require('./ui/package.json').version")"
+          test "$(plutil -extract CFBundleShortVersionString raw scripts/Info.plist)" = "$version"
           npm --prefix ui ci --ignore-scripts --no-audit --no-fund
           npm --prefix ui test
           ./scripts/test.sh
-          ./scripts/test-install.sh
+      - name: Verify release and preview bundles
+        if: runner.os == 'macOS'
+        run: FOCUSECHO_ARCH=arm64 ./scripts/test-install.sh
+      - name: Build Apple Silicon disk image
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
           python3 -m venv .venv
           .venv/bin/python -m pip install 'dmgbuild==2.0.0'
-          PATH="$PWD/.venv/bin:$PATH" ./scripts/dmg.sh
+          PATH="$PWD/.venv/bin:$PATH" FOCUSECHO_ARCH=arm64 ./scripts/dmg.sh
+      - name: Verify mounted disk image
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
           (cd dist && shasum -a 256 -c FocusEcho-macOS-arm64.dmg.sha256)
           mount="$(mktemp -d)"
           hdiutil attach -readonly -nobrowse -mountpoint "$mount" dist/FocusEcho-macOS-arm64.dmg
           trap 'hdiutil detach "$mount"' EXIT
           codesign --verify --strict -R='identifier "app.shike.focus"' "$mount/FocusEcho.app"
           binary="$mount/FocusEcho.app/Contents/MacOS/FocusEcho"
-          test "$(lipo -archs "$binary")" = arm64
+          test "$(lipo "$binary" -archs)" = arm64
           xcrun vtool -show-build "$binary"
           cmp scripts/Info.plist "$mount/FocusEcho.app/Contents/Info.plist"
           for file in main.js main.css index.html; do
