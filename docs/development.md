@@ -4,7 +4,9 @@
 
 ## 双端打包
 
-在 GitHub Actions 的 [Desktop packages](https://github.com/helloworld211388/FocusEcho/actions/workflows/desktop-packages.yml) 中选择要构建的分支，手动运行工作流。两台构建机分别测试并生成 Apple Silicon Mac 的 DMG 和 Windows x64 的 EXE，各自附带 SHA-256 校验文件。构建产物保留 7 天，工作流不会自动发布 Release。
+在 GitHub Actions 的 [Desktop packages](https://github.com/helloworld211388/FocusEcho/actions/workflows/desktop-packages.yml) 中选择要构建的分支，手动运行工作流。默认两台构建机分别测试并生成 Apple Silicon Mac 的 DMG 和 Windows x64 的 EXE，各自附带 SHA-256 校验文件。构建产物保留 7 天，工作流不会自动发布 Release。
+
+需要重试时，可以单独选择一个平台。Mac 构建机排队时间过长时，可以在 `macos-26` 和 `macos-15` 之间切换。两个镜像都使用 Apple Silicon，最低系统版本由项目的部署目标决定。
 
 发布前同步更新 `scripts/Info.plist`（同时递增 `CFBundleVersion`）、`Windows/Cargo.toml`、`Windows/Cargo.lock`、`ui/package.json` 和 `ui/package-lock.json` 的应用版本。将标签指向通过测试的提交，解压两个构建产物，核对校验文件后将四个文件附到同一个 Release。
 

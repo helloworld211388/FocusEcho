@@ -2,6 +2,17 @@ name: Desktop packages
 
 on:
   workflow_dispatch:
+    inputs:
+      platform:
+        description: Packages to build
+        type: choice
+        default: both
+        options: [both, macOS-arm64, Windows-x64]
+      macos_runner:
+        description: Apple Silicon build image
+        type: choice
+        default: macos-26
+        options: [macos-26, macos-15]
 
 permissions:
   contents: read
@@ -12,12 +23,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: macOS-arm64
-            runner: macos-15
-          - platform: Windows-x64
-            runner: windows-2025
-    runs-on: ${{ matrix.runner }}
+        platform: ${{ fromJSON(inputs.platform == 'both' && '["macOS-arm64","Windows-x64"]' || format('["{0}"]', inputs.platform)) }}
+    runs-on: ${{ matrix.platform == 'Windows-x64' && 'windows-2025' || inputs.macos_runner }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
