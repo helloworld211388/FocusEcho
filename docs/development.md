@@ -2,6 +2,12 @@
 
 [返回首页](../README.md)
 
+## 双端打包
+
+在 GitHub Actions 的 [Desktop packages](https://github.com/helloworld211388/FocusEcho/actions/workflows/desktop-packages.yml) 中选择要构建的分支，手动运行工作流。两台构建机分别测试并生成 Apple Silicon Mac 的 DMG 和 Windows x64 的 EXE，各自附带 SHA-256 校验文件。构建产物保留 7 天，工作流不会自动发布 Release。
+
+发布前同步更新 `scripts/Info.plist`（同时递增 `CFBundleVersion`）、`Windows/Cargo.toml`、`Windows/Cargo.lock`、`ui/package.json` 和 `ui/package-lock.json` 的应用版本。将标签指向通过测试的提交，解压两个构建产物，核对校验文件后将四个文件附到同一个 Release。
+
 ## Windows
 
 目标为 Windows 10 2004 及以上的 x64 电脑。开发需要 PowerShell 7、Node.js 22 和 npm、稳定版 Rust MSVC 工具链（`x86_64-pc-windows-msvc`）、Visual Studio C++ 桌面开发工具及 Windows SDK。运行需要 Microsoft Edge WebView2，打包需要 Unicode NSIS 3。构建脚本按锁文件安装界面依赖，运行界面测试、TypeScript 检查和 Rust 测试，再把 HTML、CSS 和 JavaScript 嵌入程序。

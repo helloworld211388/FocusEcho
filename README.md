@@ -4,7 +4,7 @@
 
 **一款能陪你复盘的 Windows 和 macOS 专注计时器。看清时间花在哪儿，把认同的原则变成习惯。**
 
-[Windows 版](#windows)　·　[下载 macOS 安装包](https://github.com/helloworld211388/FocusEcho/releases/latest/download/FocusEcho-macOS-arm64.dmg)　·　[演示预览](#演示预览)　·　[安装与上手](#安装与上手)　·　[隐私说明](#哪些内容会被记录)　·　[使用指南](docs/guide.md)
+[下载 Windows 安装包](https://github.com/helloworld211388/FocusEcho/releases/latest/download/FocusEcho-Windows-x64-Setup.exe)　·　[下载 macOS 安装包](https://github.com/helloworld211388/FocusEcho/releases/latest/download/FocusEcho-macOS-arm64.dmg)　·　[演示预览](#演示预览)　·　[安装与上手](#安装与上手)　·　[隐私说明](#哪些内容会被记录)　·　[使用指南](docs/guide.md)
 
 [![FocusEcho 专注计时与 AI 复盘，45 分钟都花在哪了？](docs/assets/cover.png)](#演示预览)
 
@@ -70,7 +70,7 @@
 
 ### Windows
 
-适用于 Windows 10 2004 及以上的 x64 电脑，需要 Microsoft Edge WebView2 运行时。[从源码构建并安装 Windows 版](docs/development.md#windows)。如果已有 `FocusEcho-Windows-x64-Setup.exe`，双击即可安装到当前用户目录，无需另装 Rust、Node.js 或 .NET。
+适用于 Windows 10 2004 及以上的 x64 电脑，需要 Microsoft Edge WebView2 运行时。[下载 FocusEcho-Windows-x64-Setup.exe](https://github.com/helloworld211388/FocusEcho/releases/latest/download/FocusEcho-Windows-x64-Setup.exe)，双击安装到当前用户目录，无需另装 Rust、Node.js 或 .NET。安装包未做代码签名，可在[版本发布页](https://github.com/helloworld211388/FocusEcho/releases/latest)核对 SHA-256，也可[从源码构建](docs/development.md#windows)。
 
 从桌面或开始菜单打开 FocusEcho。第一次使用默认仅计时，不读屏，到时不锁屏。设置里的「记录前台窗口」「锁定屏幕」和「图标变色」可分别按需选择。关掉主窗口后悬浮计时继续，左键单击托盘图标重新打开，右键可暂停、继续或退出。更新前请从托盘退出。
 

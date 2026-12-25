@@ -19,6 +19,13 @@ InstallDir "$LOCALAPPDATA\Programs\FocusEcho"
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "SimpChinese"
 
+VIProductVersion "${VERSION}.0"
+VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "ProductName" "FocusEcho"
+VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "FileDescription" "FocusEcho 安装程序"
+VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "LegalCopyright" "Copyright (c) 2026 helloworld211388"
+VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "FileVersion" "${VERSION}"
+VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "ProductVersion" "${VERSION}"
+
 !macro EnsureClosed
   FindWindow $0 "FocusEcho.TimerPanel"
   StrCmp $0 0 closed
