@@ -40,7 +40,7 @@ export function compare<T extends Item>(items: T[], scale: Scale, offset: number
 
   const total = scale === '总览'
   const days = serial(through) - serial(from) + 1
-  const bucketCount = scale === '周' ? 7 : scale === '月' ? Math.max(end.getDate(), previousEnd.getDate()) :
+  const bucketCount = scale === '周' ? 7 : scale === '月' ? end.getDate() :
     scale === '年' ? 12 : y - first.getFullYear() + 1
   const current = (d: Date) => scale === '年' ? d.getMonth() :
     total ? d.getFullYear() - first.getFullYear() : scale === '月' ? d.getDate() - 1 : (d.getDay() + 6) % 7
@@ -50,7 +50,7 @@ export function compare<T extends Item>(items: T[], scale: Scale, offset: number
       scale === '年' ? (i + 1) + '月' : (first.getFullYear() + i) + '年'
     return {
       label, full: scale === '周' ? md(day) + ' ' + label : label,
-      time: 0, previous: 0, count: 0, date: day.getDate(),
+      time: 0, count: 0, date: day.getDate(),
       future: i > current(through),
     }
   })
@@ -60,20 +60,21 @@ export function compare<T extends Item>(items: T[], scale: Scale, offset: number
   let seconds = 0, previous = 0, completed = 0, priorCount = 0
   for (const item of items) {
     if (item.start < before.getTime() || item.start >= until) continue
+    if (item.start < from.getTime()) {
+      if (!total && item.start < priorUntil) {
+        previous += item.spent
+        priorCount++
+      }
+      continue
+    }
     const d = new Date(item.start)
     const bucket = current(d)
-    if (d >= from) {
-      values.push({ item, bucket })
-      active.add(serial(d))
-      if (item.completed) completed++
-      seconds += item.spent
-      bins[bucket].time += item.spent
-      bins[bucket].count++
-    } else if (!total && item.start < priorUntil) {
-      previous += item.spent
-      priorCount++
-      bins[bucket].previous += item.spent
-    }
+    values.push({ item, bucket })
+    active.add(serial(d))
+    if (item.completed) completed++
+    seconds += item.spent
+    bins[bucket].time += item.spent
+    bins[bucket].count++
   }
   const year = from.getFullYear()
   const label = scale === '周' ?
@@ -92,7 +93,7 @@ export function difference(value: number, prior: number) {
   if (!prior) return ''
   if (value === prior) return '持平'
   const percent = Math.abs(value - prior) / prior * 100
-  return (value > prior ? '↑ ' : '↓ ') + (percent < 0.1 ? '<0.1' : Number(percent.toFixed(1))) + '%'
+  return (value > prior ? '增加' : '减少') + (percent < 0.1 ? '不足 0.1' : ' ' + Number(percent.toFixed(1))) + '%'
 }
 
 export function perfectPeriods(stamps: number[]) {

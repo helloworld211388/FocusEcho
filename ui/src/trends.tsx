@@ -31,13 +31,11 @@ export function Trends({ items, period, change }: {
 }) {
   const { scale, offset, bucket } = period
   const [hover, highlight] = useState<number | null>(null)
-  const [overlay, toggle] = useState(true)
   const [limit, more] = useState(20)
   const today = localDay(new Date())
   const data = useMemo(() => compare(items, scale, offset), [items, scale, offset, today])
   const { seconds, previous, prior, bins, total, priorCount } = data
-  const showPrevious = overlay && !total && priorCount > 0
-  const peak = Math.max(...bins.map(b => Math.max(b.time, showPrevious ? b.previous : 0)))
+  const peak = bins[data.peak].time
   const ticks = axis(peak || 3600)
   const focus = hover ?? bucket ?? data.peak
   const detail = bins[focus]
@@ -80,7 +78,7 @@ export function Trends({ items, period, change }: {
               日均 {duration(data.average)}
               {!total && <>
                 <span className="dot" />
-                {previous ? <span>比{prior} <b className={seconds > previous ? 'higher' : seconds < previous ? 'lower' : ''}>
+                {previous ? <span>{seconds === previous ? '与' : '比'}{prior}<b className={seconds > previous ? 'higher' : seconds < previous ? 'lower' : ''}>
                   {difference(seconds, previous)}
                 </b></span> : <span>{prior}{priorCount ? '为 0 分钟' : '暂无记录'}</span>}
               </>}
@@ -98,16 +96,7 @@ export function Trends({ items, period, change }: {
         </div>
       </section>
       <section className="distribution">
-        <div className="bar">
-          <h2>专注时长分布</h2>
-          <div className="keyRow">
-            <span><i/>{total ? '累计' : offset ? '所选' + scale : '本' + scale}</span>
-            {!total && <button aria-pressed={showPrevious} disabled={!priorCount} onClick={() => toggle(!overlay)}
-              title={data.priorRange + (priorCount ? '，点击切换对比柱' : '，暂无记录')}>
-              <i/>{prior}{priorCount > 0 && ' · ' + duration(previous)}
-            </button>}
-          </div>
-        </div>
+        <h2>专注时长分布</h2>
         <div className="plot">
           {[0, 1, 2, 3].map(i => <div key={i} className="gridLine" style={{ bottom: (100 * i / 3) + '%' }}>
             <span>{ticks.label(i)}</span>
@@ -115,15 +104,12 @@ export function Trends({ items, period, change }: {
           <div className={'columns ' + (scale === '月' ? 'dense' : '')} onMouseLeave={() => highlight(null)}>
             {bins.map((bin, i) => (
               <button key={i} type="button" className={bucket === i ? 'picked' : ''}
-                disabled={bin.future && !bin.previous}
+                disabled={bin.future}
                 onMouseEnter={() => highlight(i)} onFocus={() => highlight(i)} onBlur={() => highlight(null)}
-                aria-label={bin.full + ' ' + duration(bin.time) + (showPrevious ? '，' + prior + ' ' + duration(bin.previous) : '')}
+                aria-label={bin.full + ' ' + duration(bin.time)}
                 aria-pressed={bucket === i}
-                onClick={() => !bin.future && select({ ...period, bucket: bucket === i ? null : i })}>
-                <span className="poles">
-                  {showPrevious && <i style={{ height: height(bin.previous) }} />}
-                  <i className="periodBar" style={{ height: height(bin.time) }} />
-                </span>
+                onClick={() => select({ ...period, bucket: bucket === i ? null : i })}>
+                <span className="periodBar" style={{ height: height(bin.time) }} />
                 <span className="xLabel">
                   {scale !== '月' ? bin.label : !i || !((i + 1) % 5) ? i + 1 : ''}
                   {scale === '周' && <b>{bin.date}</b>}
@@ -137,9 +123,8 @@ export function Trends({ items, period, change }: {
           <Sparkles size={15}/>
           {hover === null && bucket === null ?
             seconds ? <span>{detail.label}专注最久 · <b>{duration(detail.time)}</b></span> :
-              <span>{priorCount ? '这段时间暂无专注，可查看上期的记录' : '结束一次专注后，这里会显示时长分布'}</span>
-            : <span>{detail.full} · {detail.future ? '—' : duration(detail.time)}{!detail.future && ' · ' + detail.count + ' 次'}
-              {showPrevious && '　' + prior + ' ' + duration(detail.previous)}</span>}
+              <span>结束一次专注后，这里会显示时长分布</span>
+            : <span>{detail.full} · {detail.future ? '—' : duration(detail.time)}{!detail.future && ' · ' + detail.count + ' 次'}</span>}
           {bucket !== null && <button onClick={() => select({ ...period, bucket: null })}>查看全部</button>}
         </div>
       </section>
