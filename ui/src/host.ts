@@ -79,6 +79,8 @@ export interface RuleHistory {
   unknown: number
 }
 export interface Snapshot {
+  platform?: 'windows'
+  draft?: { goals: string[]; minutes: string; selectedRules: string[] }
   growth?: {
     from: string
     through: string
@@ -117,6 +119,7 @@ export interface Snapshot {
   ax: boolean
   exclusionCount: number
   awards?: number[]
+  completedDays?: number[]
   active?: { goals: string[]; rules: string[]; seconds: number; paused: boolean; entries: number }
   sessions?: {
     id: string
@@ -142,6 +145,7 @@ declare global {
     webkit?: { messageHandlers?: { focusEcho?: Port } }
     focusEchoHost?: Port
     focusEchoUpdate: (value: Snapshot) => void
+    focusEchoTick?: (timer: Pick<Snapshot, 'remaining' | 'active' | 'status'>) => void
   }
 }
 export function call<T = boolean>(action: string, args: RequestBody = {}): Promise<T> {

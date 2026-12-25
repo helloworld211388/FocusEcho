@@ -17,17 +17,12 @@ import {
   Check,
   ChevronRight,
   CirclePause,
-  Feather,
-  Flame,
   LockKeyhole,
   Medal,
-  Mountain,
   Play,
   Settings2,
   ShieldCheck,
   Square,
-  Sunrise,
-  Waves,
 } from 'lucide-react'
 import '@mantine/core/styles.css'
 import './style.css'
@@ -38,6 +33,7 @@ import { goalLines, selectedRules } from './forms'
 import { Rules, RulePicker } from './rules'
 import { Growth } from './growth'
 import { History } from './history'
+import { Awards } from './awards'
 
 const theme = createTheme({
   fontFamily: '-apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif',
@@ -85,12 +81,16 @@ function App() {
   const [error, fail] = useState('')
   useEffect(() => {
     window.focusEchoUpdate = set
+    window.focusEchoTick = (timer) => set((s) => s && { ...s, ...timer })
     const handler = (e: PromiseRejectionEvent) => {
       fail(String(e.reason?.message || e.reason))
       e.preventDefault()
     }
     window.addEventListener('unhandledrejection', handler)
-    call<Snapshot>('ready').then(set)
+    call<Snapshot>('ready').then((initial) => {
+      if (initial.draft) draft = initial.draft
+      set(initial)
+    })
     return () => window.removeEventListener('unhandledrejection', handler)
   }, [])
   if (!state) return <div className="empty">{error || 'FocusEcho'}</div>
@@ -115,7 +115,7 @@ function App() {
           </button>
         ))}
       </aside>
-      <main key={state.page}>
+      <main key={state.page} className={state.page === '勋章' ? 'gallery' : undefined}>
         <div className="content">
           {state.page === '专注' && <Focus s={state} />}
           {state.page === '工作记录' && <History s={state} />}
@@ -123,6 +123,7 @@ function App() {
           {state.page === '我的原则' && (
             <Rules prefs={state.settings} onRemove={(name) => {
               draft = { ...draft, selectedRules: draft.selectedRules.filter((rule) => rule !== name) }
+              if (state.platform === 'windows') call('draft', { value: draft })
             }} />
           )}
           {state.page === '勋章' && <Awards s={state} />}
@@ -152,6 +153,7 @@ function Focus({ s }: { s: Snapshot }) {
   const update = (v: Partial<typeof draft>) => {
     draft = { ...draft, ...v }
     setForm(draft)
+    if (s.platform === 'windows') call('draft', { value: draft })
   }
   const [confirm, end] = useState(false)
   const active = s.active,
@@ -364,50 +366,6 @@ function Seascape() {
       />
       <path d="M0 0H730V190H0Z" fill="url(#mist)" />
     </svg>
-  )
-}
-
-const badges = [
-  ['初见晨光', '完成 1 天', Sunrise, 1, 0],
-  ['细水长流', '累计 10 小时', Waves, 600, 1],
-  ['七日如一', '连续 7 天', Flame, 7, 2],
-  ['一诺', '遵守 1 次', Feather, 1, 3],
-  ['守约人', '遵守 5 次', ShieldCheck, 5, 3],
-  ['知行合一', '遵守 20 次', Mountain, 20, 3],
-] as const
-function Awards({ s }: { s: Snapshot }) {
-  const a = s.awards!
-  return (
-    <>
-      <header>
-        <h1>勋章</h1>
-        <span className="meta">累计完成 {a[0]} 天</span>
-      </header>
-      {['专注时光', '信守原则'].map((title, i) => (
-        <section className="shelf" key={title}>
-          <h2>{title}</h2>
-          <div className="badges">
-            {badges.slice(i * 3, i * 3 + 3).map(([name, desc, Icon, max, pos]) => {
-              const value = a[pos]
-              return (
-                <div key={name} className={'badge ' + (value >= max ? 'earned' : '')}>
-                  <div className="medallion">
-                    <Icon size={28} strokeWidth={1.7} />
-                  </div>
-                  <b>{name}</b>
-                  <span>{desc}</span>
-                  <Progress value={Math.min((value / max) * 100, 100)} size={5} />
-                  <small>
-                    {value >= max ? '已获得' : value + ' / ' + max + (max === 600 ? ' 分钟' : '')}
-                  </small>
-                </div>
-              )
-            })}
-          </div>
-        </section>
-      ))}
-      <p className="hint">计时走完才计入勋章。本次至少选了一条原则且全部做到，才计入守约次数。</p>
-    </>
   )
 }
 

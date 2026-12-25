@@ -120,6 +120,8 @@ final class DesktopUI: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDe
         if model.page == .awards {
             let a = Awards(model.sessions)
             result["awards"] = [a.days, a.total / 60, a.streak, a.faithful]
+            let dates = Set(model.sessions.filter(\.completed).map { Calendar.current.startOfDay(for: $0.start) })
+            result["completedDays"] = dates.map { $0.timeIntervalSince1970 * 1000 }
         }
         return result
     }

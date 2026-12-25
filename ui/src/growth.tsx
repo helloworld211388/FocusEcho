@@ -39,6 +39,9 @@ export function Growth({ s }: { s: Snapshot }) {
     <div className="growth">
       <header>
         <h1>成长报告</h1>
+        <button className="link" style={{ marginLeft: 'auto' }} onClick={() => navigate('工作记录')}>
+          周、月、年对比 <ChevronRight size={14} />
+        </button>
         <select
           disabled={pending}
           aria-label="报告时段"

@@ -161,8 +161,7 @@ aside {
 }
 .mark,
 .tile,
-.icon,
-.medallion {
+.icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -429,7 +428,6 @@ header {
 }
 .block,
 .session,
-.badge,
 .charge {
   border: 1px solid var(--line);
   background: white;
@@ -569,79 +567,14 @@ fieldset {
 .app.excluded {
   background: var(--pale);
 }
-.shelf {
-  margin-bottom: 22px;
-}
-.badges,
 .periods {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
-.badges {
-  margin-top: 12px;
-}
-.badge {
-  text-align: center;
-  padding: 14px 16px;
-}
-.badge b {
-  display: block;
-  font-size: 15px;
-}
-.badge span {
-  font-size: 13px;
-  color: #6a7e97;
-}
-.badge .mantine-Progress-root {
-  margin: 10px 0 4px;
-}
-.medallion {
-  width: 66px;
-  height: 66px;
-  color: #7ea4cd;
-  background: #eff6ff;
-  border-radius: 50%;
-  margin-bottom: 7px;
-  outline: 1px dashed #adc9ef;
-  outline-offset: -6px;
-}
-.earned .medallion {
-  background: #e1efff;
-  color: #0875f9;
-  outline-color: #5b9bfc;
-}
-.chart {
-  display: flex;
-  gap: 5px;
-  align-items: end;
-}
-.chart button {
-  padding: 8px;
-  display: flex;
-  flex: 1;
-  align-items: center;
-  justify-content: end;
-  flex-direction: column;
-  border-radius: 13px;
-  gap: 4px;
-  height: 156px;
-  color: var(--muted);
-}
-.chart i {
-  display: block;
-  border-radius: 6px;
-  background: #9dcaff;
-  width: 26px;
-}
-.chart button.selected,
-.chart button:hover,
 .periods .on {
   background: var(--pale);
   color: var(--accent);
-}
-.chart button.selected i {
-  background: var(--accent);
 }
 .historyTitle {
   margin: 24px 0 13px;
@@ -808,16 +741,6 @@ fieldset {
   }
   .launch {
     gap: 8px;
-  }
-  .shelf {
-    margin-bottom: 14px;
-  }
-  .badge {
-    padding: 10px;
-  }
-  .medallion {
-    height: 53px;
-    width: 53px;
   }
 }
 

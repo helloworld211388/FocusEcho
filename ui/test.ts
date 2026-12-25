@@ -106,3 +106,58 @@ test('filtering by tag preserves rule order and distinguishes untagged rules', (
   assert.deepEqual(selectedRules(prefs, []), [])
   assert.deepEqual(selectedRules(prefs, ['跑测试', '过时', '先计划', '先计划']), ['先计划', '跑测试'])
 })
+
+
+import { compare, difference, perfectPeriods } from './src/statistics'
+const entry = (y: number, m: number, d: number, spent = 60) =>
+  ({ start: +new Date(y, m - 1, d, 9, 45), spent, completed: true })
+
+test('a partial week starts on Monday and compares only through the same weekday', () => {
+  const w = compare([entry(2026, 1, 1, 120), entry(2025, 12, 25), entry(2025, 12, 26)],
+    '周', 0, new Date(2026, 0, 1))
+  assert.equal(w.range, '2025-12-29 至 2026-01-01')
+  assert.equal(w.priorRange, '2025-12-22 至 2025-12-25')
+  assert.equal(w.previous, 60)
+  assert.equal(w.average, 30)
+  assert.equal(w.bins[3].time, 120)
+  assert.equal(w.bins[3].previous, 60)
+  assert.equal(difference(w.seconds, w.previous), '↑ 100%')
+  assert.equal(difference(4, 0), '')
+  assert.equal(difference(4, 4), '持平')
+  assert.equal(difference(1, 3), '↓ 66.7%')
+})
+
+test('unequal months include all prior days for a full period, and clamp partial periods', () => {
+  const rows = [entry(2024, 2, 29), entry(2024, 1, 31, 90), entry(2024, 1, 30, 30)]
+  const feb = compare(rows, '月', -1, new Date(2024, 2, 30))
+  assert.equal(feb.days, 29)
+  assert.equal(feb.bins[30].previous, 90)
+  assert.equal(feb.bins[29].previous, 30)
+  assert.equal(feb.previous, 120)
+  const mar = compare(rows, '月', 0, new Date(2024, 2, 30))
+  assert.equal(mar.previous, 60)
+  assert.equal(mar.priorRange, '2024-02-01 至 2024-02-29')
+})
+
+test('year comparisons respect leap days and total view groups by year', () => {
+  const rows = [entry(2024, 2, 29), entry(2024, 2, 29), entry(2023, 2, 28), entry(2023, 3, 1)]
+  const today = new Date(2024, 1, 29)
+  const year = compare(rows, '年', 0, today)
+  assert.equal(year.priorRange, '2023-01-01 至 2023-02-28')
+  assert.equal(year.active, 1)
+  assert.equal(year.previous, 60)
+  assert.equal(year.bins[1].time, 120)
+  assert.equal(year.days, 60)
+  const overall = compare(rows, '总览', 0, today)
+  assert.deepEqual(overall.bins.map(b => b.time), [120, 120])
+  assert.equal(compare([], '总览', 0, today).average, 0)
+})
+
+test('perfect weeks and months require distinct completed calendar days', () => {
+  const dates = Array.from({ length: 29 }, (_, i) => +new Date(2024, 1, i + 1, 10))
+  assert.deepEqual(perfectPeriods([...dates, dates[0]]), {
+    weeks: ['2024-02-19', '2024-02-12', '2024-02-05'], months: ['2024-02']
+  })
+  assert.deepEqual(perfectPeriods([...dates.slice(0, -1), dates[0]]).months, [])
+  assert.deepEqual(perfectPeriods(Array(7).fill(dates[0])).weeks, [])
+})

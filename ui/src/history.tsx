@@ -1,8 +1,10 @@
 import { GoalList } from './goals'
 import { useEffect, useRef, useState } from 'react'
 import { Button, Modal, TextInput } from '@mantine/core'
-import { ArrowLeft, ArrowUp, ChevronLeft, ChevronRight, Sparkles, Trash2 } from 'lucide-react'
-import { call, chartLabel, clock, duration, navigate, Snapshot, stamp, Usage, Work } from './host'
+import { ArrowLeft, ArrowUp, Sparkles, Trash2 } from 'lucide-react'
+import { call, clock, duration, navigate, Snapshot, stamp, Usage, Work } from './host'
+import type { Period } from './statistics'
+import { Trends } from './trends'
 
 export function Charges({ usage, close }: { usage: Usage; close?: () => void }) {
   const [period, set] = useState('本月')
@@ -80,107 +82,9 @@ export function Charges({ usage, close }: { usage: Usage; close?: () => void }) 
 }
 
 export function History({ s }: { s: Snapshot }) {
-  const [week, shift] = useState(0),
-    [day, pick] = useState<number | null>(null)
-  const start = new Date()
-  start.setHours(0, 0, 0, 0)
-  start.setDate(start.getDate() - ((start.getDay() + 6) % 7) + 7 * week)
-  const dates = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(start)
-    d.setDate(d.getDate() + i)
-    return d
-  })
-  const items = s.sessions || []
-  const index = (ms: number) => dates.findIndex((d) => d.toDateString() === new Date(ms).toDateString())
-  const totals = dates.map((_, i) => items.reduce((sum, w) => sum + (index(w.start) === i ? w.spent : 0), 0))
-  const shown = items.filter((w) => (day === null ? index(w.start) >= 0 : index(w.start) === day))
-  const selectWeek = (n: number) => {
-    shift(n)
-    pick(null)
-  }
+  const [period, change] = useState<Period>({ scale: '周', offset: 0, bucket: null })
   if (s.work) return <Review key={s.work.id} s={s} />
-  return (
-    <>
-      <header>
-        <h1>工作记录</h1>
-        <div className="row">
-          <button className="icon" aria-label="上周" onClick={() => selectWeek(week - 1)}>
-            <ChevronLeft />
-          </button>
-          <button onClick={() => selectWeek(0)}>{week === 0 ? '本周' : '回到本周'}</button>
-          <button
-            disabled={week === 0}
-            className="icon"
-            aria-label="下周"
-            onClick={() => selectWeek(week + 1)}
-          >
-            <ChevronRight />
-          </button>
-        </div>
-      </header>
-      <div className="block">
-        <div className="bar">
-          <h2>专注时间</h2>
-          <span className="hint">
-            {start.toLocaleDateString('zh-CN')} – {dates[6].toLocaleDateString('zh-CN')}
-          </span>
-        </div>
-        <div className="chart">
-          {dates.map((d, i) => (
-            <button
-              key={i}
-              className={
-                day === i || (day === null && d.toDateString() === new Date().toDateString())
-                  ? 'selected'
-                  : ''
-              }
-              onClick={() => pick(day === i ? null : i)}
-            >
-              <small>{chartLabel(totals[i])}</small>
-              <i style={{ height: Math.max(3, (72 * totals[i]) / Math.max(...totals, 1)) }} />
-              <span>{'一二三四五六日'[i]}</span>
-              <b>{d.getDate()}</b>
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="bar historyTitle">
-        <h2>{day === null ? '时间线' : dates[day].toLocaleDateString('zh-CN')}</h2>
-        {day !== null && (
-          <button className="link" onClick={() => pick(null)}>
-            全周
-          </button>
-        )}
-        <span className="meta">
-          {shown.length} 次 · {duration(shown.reduce((t, w) => t + w.spent, 0))}
-        </span>
-      </div>
-      {!shown.length ? (
-        <div className="empty">这段时间还没有工作记录</div>
-      ) : (
-        shown.map((w) => (
-          <button key={w.id} className="session" onClick={() => navigate('工作记录', w.id)}>
-            <span>
-              {stamp(w.start, false)}
-              <small>
-                {new Date(w.start).toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' })}
-              </small>
-            </span>
-            <i className={w.completed ? 'done' : ''} />
-            <div>
-              <b>{w.goal}</b>
-              <small>{w.waiting ? '正在复盘…' : w.review || '查看工作片段'}</small>
-            </div>
-            <span>
-              {duration(w.spent)}
-              <small>{w.fee}</small>
-            </span>
-            <ChevronRight size={16} />
-          </button>
-        ))
-      )}
-    </>
-  )
+  return <Trends items={s.sessions || []} period={period} change={change} />
 }
 
 function Review({ s }: { s: Snapshot }) {

@@ -121,6 +121,12 @@ export function Settings({ s }: { s: Snapshot }) {
             管理排除项
           </Button>
         </div>
+        {s.platform === 'windows' ? (
+          <p className="hint">
+            开启后，专注期间会在本机读取前台窗口标题，并用 Windows OCR 识别文字。无法识别时仅记录标题。
+            暂停后停止采集，截图不会保存到磁盘。处理敏感内容前请排除对应应用。
+          </p>
+        ) : <>
         {[
           ['screen', '屏幕录制', s.screen],
           ['ax', '辅助功能（可选）', s.ax],
@@ -139,6 +145,7 @@ export function Settings({ s }: { s: Snapshot }) {
           专注期间在本机识别可见文字，图片不落盘。暂停时停止采集。授权后仍无法读取时，请完全退出并重开
           FocusEcho。
         </p>
+        </>}
       </section>
       <section className="block">
         <h2>专注结束时</h2>
@@ -154,7 +161,7 @@ export function Settings({ s }: { s: Snapshot }) {
       <Modal title="AI 费用" opened={!!usage} onClose={() => fees(undefined)} size={620}>
         {usage && <Charges usage={usage} close={() => fees(undefined)} />}
       </Modal>
-      {exclude && <Exclusions settings={a} close={() => toggle(false)} />}
+      {exclude && <Exclusions settings={a} windows={s.platform === 'windows'} close={() => toggle(false)} />}
     </>
   )
 }
@@ -438,7 +445,7 @@ function AppIcon({ id }: { id: string }) {
     </span>
   )
 }
-function Exclusions({ settings, close }: { settings: Preferences; close: () => void }) {
+function Exclusions({ settings, windows, close }: { settings: Preferences; windows: boolean; close: () => void }) {
   const [draft, set] = useState<ExclusionSet>({
     text: settings.excluded,
     folders: settings.excludedFolders || [],
@@ -508,7 +515,7 @@ function Exclusions({ settings, close }: { settings: Preferences; close: () => v
         />
         {tab === '手动编辑' ? (
           <Textarea
-            label="应用名称或 bundle ID"
+            label={windows ? '进程名称、exe 文件名或完整路径' : '应用名称或 bundle ID'}
             description="用逗号或换行分隔。文件夹请在「已排除」里移除。"
             rows={12}
             value={draft.text}
