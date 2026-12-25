@@ -9,10 +9,10 @@ on:
         default: both
         options: [both, macOS-arm64, Windows-x64]
       macos_runner:
-        description: Apple Silicon build image
+        description: Mac build host (the app always targets Apple Silicon)
         type: choice
         default: macos-26
-        options: [macos-26, macos-15]
+        options: [macos-26, macos-15, macos-26-intel]
 
 permissions:
   contents: read
@@ -36,8 +36,10 @@ jobs:
       - name: Test and package macOS
         if: runner.os == 'macOS'
         shell: bash
+        env:
+          FOCUSECHO_ARCH: arm64
         run: |
-          test "$(uname -m)" = arm64
+          uname -m
           test "$(plutil -extract CFBundleShortVersionString raw scripts/Info.plist)" = "$(node -p "require('./ui/package.json').version")"
           npm --prefix ui ci --ignore-scripts --no-audit --no-fund
           npm --prefix ui test
@@ -51,6 +53,10 @@ jobs:
           hdiutil attach -readonly -nobrowse -mountpoint "$mount" dist/FocusEcho-macOS-arm64.dmg
           trap 'hdiutil detach "$mount"' EXIT
           codesign --verify --strict -R='identifier "app.shike.focus"' "$mount/FocusEcho.app"
+          binary="$mount/FocusEcho.app/Contents/MacOS/FocusEcho"
+          test "$(lipo -archs "$binary")" = arm64
+          xcrun vtool -show-build "$binary"
+          cmp scripts/Info.plist "$mount/FocusEcho.app/Contents/Info.plist"
           for file in main.js main.css index.html; do
             cmp ".build/ui/$file" "$mount/FocusEcho.app/Contents/Resources/UI/$file"
           done

@@ -22,8 +22,12 @@ fi
     fi
     npm run build
 )
-swift build -c "$config"
-bin="$(swift build -c "$config" --show-bin-path)"
+build_args=(-c "$config")
+if [[ -n "${FOCUSECHO_ARCH:-}" ]]; then
+    build_args+=(--arch "$FOCUSECHO_ARCH")
+fi
+swift build "${build_args[@]}"
+bin="$(swift build "${build_args[@]}" --show-bin-path)"
 mkdir -p "$destination"
 stage="$(mktemp -d .build/focusecho.XXXXXX)"
 trap 'rm -rf "$stage"' EXIT
